@@ -153,25 +153,43 @@ export const recordTry = async (
   play.elapsedMs = Math.max(0, Math.min(MAX_ELAPSED_MS, Math.round(elapsedMs)));
   if (feedback.twin || play.tries.length >= MAX_TRIES) play.done = true;
 
-  await redis.hSet(KEYS.play(date), { [userId]: JSON.stringify(play) });
-  await redis.expire(KEYS.play(date), DAY_TTL_SECONDS);
+  // Independent writes run in parallel: each Redis call is a network round trip.
+  const writes: Array<Promise<unknown>> = [
+    redis.hSet(KEYS.play(date), { [userId]: JSON.stringify(play) }),
+    redis.expire(KEYS.play(date), DAY_TTL_SECONDS),
+  ];
   if (play.done) {
-    await redis.hIncrBy(KEYS.stats(date), 'players', 1);
+    writes.push(redis.hIncrBy(KEYS.stats(date), 'players', 1));
+    writes.push(redis.expire(KEYS.stats(date), DAY_TTL_SECONDS));
     if (feedback.twin) {
-      await redis.hIncrBy(KEYS.stats(date), `t${play.tries.length}`, 1);
-      await redis.zAdd(KEYS.rank(date), {
-        member: userId,
-        score: play.tries.length * 10_000_000 + play.elapsedMs,
-      });
-      await redis.expire(KEYS.rank(date), DAY_TTL_SECONDS);
+      writes.push(redis.hIncrBy(KEYS.stats(date), `t${play.tries.length}`, 1));
+      writes.push(
+        redis.zAdd(KEYS.rank(date), {
+          member: userId,
+          score: play.tries.length * 10_000_000 + play.elapsedMs,
+        })
+      );
+      writes.push(redis.expire(KEYS.rank(date), DAY_TTL_SECONDS));
     }
-    await redis.expire(KEYS.stats(date), DAY_TTL_SECONDS);
   }
+  await Promise.all(writes);
   return { ok: true, play, feedback };
 };
 
 /** Moderator testing tool: forget one player's play for a day. */
-export const resetPlay = async (date: string, userId: string): Promise<void> => {
-  await redis.hDel(KEYS.play(date), [userId]);
-  await redis.zRem(KEYS.rank(date), [userId]);
+export const resetPlay = async (spec: FlakeSpec, date: string, userId: string): Promise<void> => {
+  const play = await readPlay(date, userId);
+  const undo: Array<Promise<unknown>> = [
+    redis.hDel(KEYS.play(date), [userId]),
+    redis.zRem(KEYS.rank(date), [userId]),
+  ];
+  if (play?.done) {
+    // Keep the day's stats honest: remove this play from them too.
+    undo.push(redis.hIncrBy(KEYS.stats(date), 'players', -1));
+    const last = play.tries[play.tries.length - 1];
+    if (last !== undefined && feedbackFor(spec, decodeAttempt(last)).twin) {
+      undo.push(redis.hIncrBy(KEYS.stats(date), `t${play.tries.length}`, -1));
+    }
+  }
+  await Promise.all(undo);
 };

@@ -2,7 +2,7 @@ import { context } from '@devvit/web/server';
 import type { UiResponse } from '@devvit/web/shared';
 import { Hono } from 'hono';
 
-import { todayUtc } from '../../shared/puzzle/calendar.ts';
+import { dayFor, todayUtc } from '../../shared/puzzle/calendar.ts';
 import { createPostFor, ensureDailyPost } from '../core/post.ts';
 import { resetPlay } from '../core/store.ts';
 
@@ -38,7 +38,8 @@ menu.post('/reset-me', async (c) => {
   const { userId } = context;
   if (!userId) return c.json<UiResponse>({ showToast: 'Log in first' }, 200);
   try {
-    await resetPlay(todayUtc(), userId);
+    const date = todayUtc();
+    await resetPlay(dayFor(date).spec, date, userId);
     return c.json<UiResponse>({ showToast: 'Your play for today was reset. Refresh the post.' }, 200);
   } catch (err) {
     console.error('Menu reset-me failed', err);

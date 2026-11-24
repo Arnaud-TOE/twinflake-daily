@@ -37,17 +37,37 @@ const resolveDate = async (): Promise<string> => {
 
 const error = (message: string): ErrorResponse => ({ type: 'error', message });
 
+const timer = () => {
+  const t0 = Date.now();
+  const marks: string[] = [];
+  let last = t0;
+  return {
+    mark: (label: string): void => {
+      const now = Date.now();
+      marks.push(`${label}=${now - last}ms`);
+      last = now;
+    },
+    log: (route: string): void => console.log(`[timing] ${route} total=${Date.now() - t0}ms ${marks.join(' ')}`),
+  };
+};
+
 api.get('/today', async (c) => {
+  const t = timer();
   try {
     const date = await resolveDate();
+    t.mark('date');
     const day = dayFor(date);
+    t.mark('flake');
     const { userId } = context;
     const [username, play, stats] = await Promise.all([
       userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
       userId ? readPlay(date, userId) : Promise.resolve(null),
       readStats(date),
     ]);
+    t.mark('reads');
     const rank = userId && play?.done ? await rankOf(date, userId) : null;
+    t.mark('rank');
+    t.log('GET /today');
     return c.json<TodayResponse>({
       type: 'today',
       date,
@@ -66,6 +86,7 @@ api.get('/today', async (c) => {
 });
 
 api.post('/try', async (c) => {
+  const t = timer();
   let body: Partial<TryRequest>;
   try {
     body = await c.req.json<Partial<TryRequest>>();
@@ -74,7 +95,9 @@ api.post('/try', async (c) => {
   }
   try {
     const date = await resolveDate();
+    t.mark('date');
     const day = dayFor(date);
+    t.mark('flake');
     const attempt: unknown[] = Array.isArray(body.attempt) ? body.attempt : [];
     if (!isValidAttempt(attempt, day.spec.n)) {
       return c.json(error(`A try needs exactly ${day.spec.n} rings.`), 400);
@@ -104,12 +127,15 @@ api.post('/try', async (c) => {
     }
 
     const recorded = await recordTry(day.spec, date, userId, attempt, elapsedMs);
+    t.mark('record');
     if (!recorded.ok) return c.json(error('You already finished today’s flake.'), 409);
     const [username, stats, rank] = await Promise.all([
       reddit.getCurrentUsername(),
       readStats(date),
       recorded.play.done ? rankOf(date, userId) : Promise.resolve(null),
     ]);
+    t.mark('reads');
+    t.log('POST /try');
     return c.json<TryResponse>({
       type: 'try',
       feedback: recorded.feedback,
