@@ -146,3 +146,39 @@ body {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+
+.tf-help-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1.5px solid var(--tf-btn-edge);
+  background: var(--tf-btn);
+  color: var(--tf-btn-ink);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tf-help-btn:focus-visible {
+  outline: 2px solid var(--tf-ink);
+  outline-offset: 2px;
+}
+
+.tf-help-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.tf-help-table th {
+  text-align: left;
+  font-weight: 500;
+  opacity: 0.7;
+  font-size: 12px;
+  padding: 2px 6px;
+}
+
+.tf-help-table td {
+  padding: 3px 6px;
+  border-top: 1px solid var(--tf-btn-edge);
+}
