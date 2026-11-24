@@ -298,7 +298,7 @@ export const Game = ({
     Math.min(30, Math.floor((width - padding * 2 - labelWidth) / n) - 2)
   );
   const fixed = 16 + 22 + 12 + 2 * (cell + 6) + 18 + 18 + 48 + 7 * 4;
-  const canvasHeight = Math.max(64, Math.min(360, height - fixed));
+  const canvasHeight = Math.max(64, Math.min(440, height - fixed));
 
   const answerGlyphs = answer ? glyphsOf(answer, flake.rings) : null;
   const targetCells: Cell[] = flake.rings.map((glyph, i) =>
@@ -318,34 +318,62 @@ export const Game = ({
     const ctx = prepareCanvas(canvas, cssWidth, canvasHeight);
     if (!ctx) return;
     const theme = dark ? NIGHT_THEME : DAY_THEME;
-    const radius = Math.max(
-      20,
-      Math.min(canvasHeight / 2 - 4, cssWidth / 4 - 8)
-    );
+    // Side by side on wide boards; stacked when the board is tall and narrow (phones).
+    const sideRadius = Math.min((canvasHeight - 14) / 2 - 4, cssWidth / 4 - 8);
+    const stackRadius = Math.min(canvasHeight / 4 - 6, cssWidth / 2 - 48);
+    const stacked = stackRadius > sideRadius * 1.15;
+    const radius = Math.max(20, stacked ? stackRadius : sideRadius);
+    const centers = stacked
+      ? [
+          { x: cssWidth / 2, y: canvasHeight / 4 },
+          { x: cssWidth / 2, y: (canvasHeight * 3) / 4 },
+        ]
+      : [
+          { x: cssWidth / 4, y: (canvasHeight - 14) / 2 },
+          { x: (cssWidth * 3) / 4, y: (canvasHeight - 14) / 2 },
+        ];
     const growth = bloom
       ? Math.min(1, Math.max(0.05, (now - bloom.at) / BLOOM_MS))
       : 1;
     const eased = 1 - (1 - growth) ** 3;
     const toRings = (cells: Cell[]): FlakeRing[] =>
       cells.map((c) => (c === 'empty' ? 'rime' : c));
+    const [todayAt, yoursAt] = centers;
+    if (!todayAt || !yoursAt) return;
     drawFlake(ctx, {
       rings: toRings(targetCells),
       slots: n,
-      cx: cssWidth / 4,
-      cy: canvasHeight / 2,
+      cx: todayAt.x,
+      cy: todayAt.y,
       radius,
       theme,
     });
     drawFlake(ctx, {
       rings: toRings(mineCells),
       slots: n,
-      cx: (cssWidth * 3) / 4,
-      cy: canvasHeight / 2,
+      cx: yoursAt.x,
+      cy: yoursAt.y,
       radius,
       lastGrowth: eased,
       ...(bloom ? { growRing: bloom.ring } : { growRing: -1 }),
       theme,
     });
+    // Labels: which flake is which.
+    ctx.save();
+    ctx.fillStyle = theme.ice;
+    ctx.globalAlpha = 0.6;
+    ctx.font = '600 10px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    if (stacked) {
+      ctx.textAlign = 'left';
+      ctx.fillText('TODAY', 2, todayAt.y - radius + 8);
+      ctx.fillText('YOURS', 2, yoursAt.y - radius + 8);
+    } else {
+      ctx.textAlign = 'center';
+      ctx.fillText('TODAY', todayAt.x, canvasHeight - 6);
+      ctx.fillText('YOURS', yoursAt.x, canvasHeight - 6);
+    }
+    ctx.restore();
   });
 
   // ---------- Render ----------
