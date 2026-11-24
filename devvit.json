@@ -38,6 +38,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/test-post"
+      },
+      {
+        "label": "Twinflake: reset my play (test)",
+        "description": "Forget your own play today so you can replay it (testing)",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/reset-me"
       }
     ]
   },

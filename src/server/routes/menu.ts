@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 
 import { todayUtc } from '../../shared/puzzle/calendar.ts';
 import { createPostFor, ensureDailyPost } from '../core/post.ts';
+import { resetPlay } from '../core/store.ts';
 
 export const menu = new Hono();
 
@@ -29,5 +30,18 @@ menu.post('/test-post', async (c) => {
   } catch (err) {
     console.error('Menu test-post failed', err);
     return c.json<UiResponse>({ showToast: 'Could not create a test post' }, 400);
+  }
+});
+
+/** Moderator testing tool: replay today's flake from scratch. */
+menu.post('/reset-me', async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json<UiResponse>({ showToast: 'Log in first' }, 200);
+  try {
+    await resetPlay(todayUtc(), userId);
+    return c.json<UiResponse>({ showToast: 'Your play for today was reset. Refresh the post.' }, 200);
+  } catch (err) {
+    console.error('Menu reset-me failed', err);
+    return c.json<UiResponse>({ showToast: 'Could not reset your play' }, 400);
   }
 });

@@ -169,3 +169,9 @@ export const recordTry = async (
   }
   return { ok: true, play, feedback };
 };
+
+/** Moderator testing tool: forget one player's play for a day. */
+export const resetPlay = async (date: string, userId: string): Promise<void> => {
+  await redis.hDel(KEYS.play(date), [userId]);
+  await redis.zRem(KEYS.rank(date), [userId]);
+};
