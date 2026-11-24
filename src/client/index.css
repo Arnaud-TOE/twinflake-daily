@@ -116,3 +116,33 @@ body {
     outline: 2px solid var(--tf-ink);
   }
 }
+
+.tf-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+.tf-cell-frost {
+  background: color-mix(in srgb, var(--tf-ink) 9%, transparent);
+}
+
+.tf-cell-pick {
+  cursor: pointer;
+}
+
+.tf-cell-active {
+  outline: 2px solid var(--tf-ink);
+  outline-offset: 1px;
+}
+
+.tf-overlay {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--tf-bg) 94%, transparent);
+  backdrop-filter: blur(2px);
+  padding: 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

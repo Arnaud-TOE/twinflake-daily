@@ -11,6 +11,7 @@ import { publicOf } from '../src/shared/puzzle/rules.ts';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const WIDTHS = [288, 360, 600, 880];
+const HEIGHTS = [320, 520, 720];
 const FIRST_DAY = '2026-12-01';
 
 const daysBetween = (a: string, b: string): number =>
@@ -19,6 +20,7 @@ const daysBetween = (a: string, b: string): number =>
 const Bench = () => {
   const [date, setDate] = useState(FIRST_DAY);
   const [width, setWidth] = useState(360);
+  const [height, setHeight] = useState(320);
   const [debug, setDebug] = useState(false);
   const day = useMemo(() => generateDay(date), [date]);
   const flake = useMemo(() => publicOf(day.spec), [day]);
@@ -45,16 +47,22 @@ const Bench = () => {
             {w}px
           </button>
         ))}
+        {HEIGHTS.map((h) => (
+          <button key={h} onClick={() => setHeight(h)} style={{ fontWeight: h === height ? 700 : 400 }}>
+            h{h}
+          </button>
+        ))}
         <label>
           <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> debug
         </label>
       </div>
       <div style={{ width, outline: '1px dashed rgba(127,127,127,0.5)' }}>
         <Game
-          key={date}
+          key={`${date}:${height}`}
           flake={flake}
           title={`Twinflake #${number}`}
           subtitle={DAY_NAMES[day.weekday] ?? ''}
+          height={height}
           submit={submit}
         />
       </div>

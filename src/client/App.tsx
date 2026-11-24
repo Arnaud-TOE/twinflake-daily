@@ -48,7 +48,34 @@ const postTry = async (attempt: Air[], meta: SubmitMeta): Promise<TryResponse> =
   return data;
 };
 
-const ResultFooter = ({ me, stats }: { me: MyDay; stats: DayStats }) => {
+const useViewportHeight = (): number => {
+  const [height, setHeight] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = (): void => setHeight(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return Math.max(320, height);
+};
+
+const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
+  <div className="flex flex-col gap-2 text-[13px]">
+    <div className="flex items-center justify-between">
+      <span className="font-semibold">Why the flake had to be this way</span>
+      <button type="button" className="tf-btn tf-btn-quiet" style={{ height: 36 }} onClick={onClose}>
+        Close
+      </button>
+    </div>
+    <ol className="list-decimal pl-5 flex flex-col gap-1">
+      {why.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ol>
+    <p className="opacity-70">Clear rings show their own air; the ring after the frost gives the hidden one away.</p>
+  </div>
+);
+
+const ResultFooter = ({ me, stats, onWhy }: { me: MyDay; stats: DayStats; onWhy: () => void }) => {
   const last = me.tries[me.tries.length - 1];
   const twinIn = last?.feedback.twin ? me.tries.length : null;
   const twins = stats.twins.reduce((a, b) => a + b, 0);
@@ -63,8 +90,15 @@ const ResultFooter = ({ me, stats }: { me: MyDay; stats: DayStats }) => {
           {stats.players === 1 ? 'You are the first flake today' : `${stats.players} played · ${twins} twins`}
         </span>
       </div>
-      <div className="opacity-70">
-        {me.loggedIn ? 'Come back tomorrow: a new flake falls at 00:00 UTC.' : 'Log in to keep your streak and rank.'}
+      <div className="flex items-center justify-between gap-2">
+        <span className="opacity-70">
+          {me.loggedIn ? 'New flake at 00:00 UTC.' : 'Log in to keep your streak and rank.'}
+        </span>
+        {me.why && me.why.length > 0 && (
+          <button type="button" className="tf-btn tf-btn-quiet" style={{ height: 32 }} onClick={onWhy}>
+            Why?
+          </button>
+        )}
       </div>
     </div>
   );
@@ -82,6 +116,8 @@ export const App = () => {
   const [seedDone, setSeedDone] = useState(readSeedDone);
   const [me, setMe] = useState<MyDay | null>(null);
   const [stats, setStats] = useState<DayStats | null>(null);
+  const [showWhy, setShowWhy] = useState(false);
+  const height = useViewportHeight();
 
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -117,7 +153,7 @@ export const App = () => {
 
   if (failure) {
     return (
-      <div className="tf-root flex flex-col items-center justify-center gap-3" style={{ height: 320 }}>
+      <div className="tf-root flex flex-col items-center justify-center gap-3" style={{ height }}>
         <p className="text-sm opacity-80">{failure}</p>
         <button type="button" className="tf-btn" onClick={retry}>
           Try again
@@ -128,7 +164,7 @@ export const App = () => {
 
   if (!today || !me || !stats) {
     return (
-      <div className="tf-root flex flex-col items-center justify-center" style={{ height: 320 }}>
+      <div className="tf-root flex flex-col items-center justify-center" style={{ height }}>
         <p className="text-sm opacity-60 tf-breathe">Today’s flake is falling…</p>
       </div>
     );
@@ -138,6 +174,7 @@ export const App = () => {
   if (!seedDone && fresh) {
     return (
       <SeedTutorial
+        height={height}
         onDone={() => {
           writeSeedDone();
           setSeedDone(true);
@@ -152,10 +189,12 @@ export const App = () => {
       title={today.label}
       subtitle={today.weekday}
       maxTries={today.maxTries}
+      height={height}
       initialTries={me.tries}
       initialAnswer={me.answer}
       submit={submit}
-      footer={<ResultFooter me={me} stats={stats} />}
+      footer={<ResultFooter me={me} stats={stats} onWhy={() => setShowWhy(true)} />}
+      overlay={showWhy && me.why ? <WhyPanel why={me.why} onClose={() => setShowWhy(false)} /> : undefined}
     />
   );
 };

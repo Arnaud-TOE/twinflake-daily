@@ -21,6 +21,8 @@ export type MyDay = {
   done: boolean;
   /** The answer, only once the player is done. */
   answer: Air[] | null;
+  /** Why the answer had to be so (solver trace in plain English), once done. */
+  why: string[] | null;
   /** Rank among today's twins, once done with a twin. */
   rank: { position: number; total: number } | null;
 };

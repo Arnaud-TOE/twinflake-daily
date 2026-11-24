@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -9,7 +10,7 @@ import {
 } from 'react';
 
 import type { TryFeedback } from '../../shared/puzzle/feedback.ts';
-import { glyphOf, type Air, type Glyph } from '../../shared/puzzle/model.ts';
+import { GLYPH_AIRS, glyphOf, type Air, type Glyph } from '../../shared/puzzle/model.ts';
 import { clueText } from '../../shared/puzzle/rules.ts';
 import type { PublicFlake } from '../../shared/puzzle/types.ts';
 import { DAY_THEME, NIGHT_THEME, drawFlake, prepareCanvas, type FlakeRing } from '../render/flake.ts';
@@ -37,22 +38,25 @@ export type GameProps = {
   title: string;
   subtitle: string;
   maxTries?: number;
+  /** Total height in CSS pixels (defaults to 320, the inline post height). */
+  height?: number;
   initialTries?: PastTry[];
   initialAnswer?: Air[] | null;
-  /** Shown under the board once the game is over (stats, rank, buttons). */
+  /** Shown instead of the controls once the game is over (stats, rank, buttons). */
   footer?: ReactNode;
+  /** Shown over the board (e.g. the "why" explanation). */
+  overlay?: ReactNode;
   hint?: GameHint | null;
-  onAttemptChange?: (attempt: Air[]) => void;
+  /** Full attempt, with null for frosted rings not decided yet. */
+  onAttemptChange?: (attempt: Array<Air | null>) => void;
   onTry?: (result: TryResult, tries: PastTry[]) => void;
   submit: (attempt: Air[], meta: SubmitMeta) => Promise<TryResult>;
 };
 
 const BAND_NAMES = ['A', 'B', 'C', 'D'];
 const BLOOM_MS = 260;
-const INLINE_HEIGHT = 320;
 
-const glyphsOfAttempt = (attempt: readonly Air[]): Glyph[] =>
-  attempt.map((air, i) => glyphOf(i === 0 ? 0 : (attempt[i - 1] ?? 0), air));
+type Cell = Glyph | 'rime' | 'empty';
 
 const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -83,7 +87,7 @@ const useDarkMode = (): boolean => {
 const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
   if (fb.twin) return `Twin! Grown in ${tryNumber} ${tryNumber === 1 ? 'try' : 'tries'}.`;
   const parts = fb.bands.map((band, b) =>
-    band.wrong === 0 ? `${BAND_NAMES[b]} ✓` : `${BAND_NAMES[b]} ${band.wrong} wrong`
+    band.wrong === 0 ? `${BAND_NAMES[b]} ✓` : `${BAND_NAMES[b]}: ${band.wrong} wrong`
   );
   if (fb.clearMisreads > 0) {
     parts.push(`${fb.clearMisreads} clear ring${fb.clearMisreads === 1 ? '' : 's'} misread`);
@@ -91,14 +95,25 @@ const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
   return `Try ${tryNumber}: ${parts.join(' · ')}`;
 };
 
+/** Glyphs of a (possibly partial) flake; a visible ring whose previous ring is undecided keeps today's glyph. */
+const glyphsOf = (attempt: ReadonlyArray<Air | null>, target: ReadonlyArray<Glyph | null>): Cell[] =>
+  attempt.map((cur, i) => {
+    if (cur === null) return 'rime';
+    const prev = i === 0 ? 0 : attempt[i - 1];
+    if (prev === null || prev === undefined) return target[i] ?? 'empty';
+    return glyphOf(prev, cur);
+  });
+
 export const Game = ({
   flake,
   title,
   subtitle,
   maxTries = 3,
+  height = 320,
   initialTries = [],
   initialAnswer = null,
   footer,
+  overlay,
   hint = null,
   onAttemptChange,
   onTry,
@@ -108,51 +123,99 @@ export const Game = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const firstTapAt = useRef<number | null>(null);
   const dark = useDarkMode();
-  const [attempt, setAttempt] = useState<Air[]>([]);
+  const n = flake.n;
+
+  /** Rings under frost: the only decisions the player makes. */
+  const hidden = useMemo(
+    () => flake.rings.flatMap((glyph, i) => (glyph === null ? [i] : [])),
+    [flake]
+  );
+  /** Visible rings show their own air: they are filled in for the player. */
+  const known = useMemo(
+    () => flake.rings.map((glyph): Air | null => (glyph === null ? null : GLYPH_AIRS[glyph].cur)),
+    [flake]
+  );
+
+  const lastInitial = initialTries[initialTries.length - 1];
+  const [choices, setChoices] = useState<Array<Air | null>>(() =>
+    hidden.map((ring) => lastInitial?.attempt[ring] ?? null)
+  );
+  const [cursor, setCursor] = useState(() => {
+    const first = choices.findIndex((c) => c === null);
+    return first === -1 ? 0 : first;
+  });
   const [tries, setTries] = useState<PastTry[]>(initialTries);
   const [answer, setAnswer] = useState<Air[] | null>(initialAnswer);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [bloomAt, setBloomAt] = useState(0);
+  const [bloom, setBloom] = useState<{ ring: number; at: number } | null>(null);
+  /** True after tapping a frosted ring to change it while the flake is complete. */
+  const [editing, setEditing] = useState(false);
   const [now, setNow] = useState(0);
 
-  const n = flake.n;
   const lastTry = tries[tries.length - 1];
   const won = lastTry?.feedback.twin === true;
   const over = won || tries.length >= maxTries || answer !== null;
-  const full = attempt.length === n;
+  const full = choices.every((c) => c !== null);
+  const changedSinceTry =
+    !lastTry || hidden.some((ring, k) => choices[k] !== lastTry.attempt[ring]);
+
+  const attempt = useMemo(
+    () =>
+      known.map((value, i) => {
+        if (value !== null) return value;
+        const k = hidden.indexOf(i);
+        return choices[k] ?? null;
+      }),
+    [known, hidden, choices]
+  );
 
   useEffect(() => {
     onAttemptChange?.(attempt);
   }, [attempt, onAttemptChange]);
 
   // ---------- Actions ----------
-  const grow = useCallback(
+  const choose = useCallback(
     (air: Air) => {
-      if (over || busy || attempt.length >= n) return;
+      if (over || busy || hidden.length === 0) return;
       if (firstTapAt.current === null) firstTapAt.current = performance.now();
-      setAttempt((prev) => (prev.length < n ? [...prev, air] : prev));
-      setBloomAt(performance.now());
+      const k = Math.min(cursor, hidden.length - 1);
+      const next = choices.map((c, j) => (j === k ? air : c));
+      setChoices(next);
+      setEditing(false);
+      setBloom({ ring: hidden[k] ?? 0, at: performance.now() });
+      const after = next.findIndex((c, j) => j > k && c === null);
+      const anyEmpty = next.findIndex((c) => c === null);
+      setCursor(after !== -1 ? after : anyEmpty !== -1 ? anyEmpty : Math.min(k + 1, hidden.length - 1));
     },
-    [over, busy, attempt.length, n]
+    [over, busy, hidden, cursor, choices]
   );
 
   const undo = useCallback(() => {
     if (over || busy) return;
-    setAttempt((prev) => prev.slice(0, -1));
-  }, [over, busy]);
+    let k = -1;
+    for (let j = choices.length - 1; j >= 0; j -= 1) {
+      if (choices[j] !== null) {
+        k = j;
+        break;
+      }
+    }
+    if (k === -1) return;
+    setChoices(choices.map((c, j) => (j === k ? null : c)));
+    setCursor(k);
+  }, [over, busy, choices]);
 
   const submitTry = useCallback(async () => {
-    if (over || busy || attempt.length !== n) return;
+    if (over || busy || !full || !changedSinceTry) return;
+    const full_attempt = attempt.map((a): Air => a ?? 0);
     setBusy(true);
     setFailed(false);
     try {
       const elapsedMs = firstTapAt.current === null ? 0 : performance.now() - firstTapAt.current;
-      const result = await submit(attempt, { elapsedMs, tryNumber: tries.length + 1 });
-      const nextTries = [...tries, { attempt, feedback: result.feedback }];
+      const result = await submit(full_attempt, { elapsedMs, tryNumber: tries.length + 1 });
+      const nextTries = [...tries, { attempt: full_attempt, feedback: result.feedback }];
       setTries(nextTries);
       if (result.answer) setAnswer(result.answer);
-      if (!result.feedback.twin) setAttempt([]);
       onTry?.(result, nextTries);
     } catch (err) {
       console.error('Try failed', err);
@@ -160,46 +223,48 @@ export const Game = ({
     } finally {
       setBusy(false);
     }
-  }, [over, busy, attempt, n, submit, tries, onTry]);
+  }, [over, busy, full, changedSinceTry, attempt, submit, tries, onTry]);
 
   // Keyboard: H = humid, D = dry, Backspace = undo, Enter = grow.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (event.target instanceof HTMLInputElement) return;
       const key = event.key.toLowerCase();
-      if (key === 'h') grow(1);
-      else if (key === 'd') grow(0);
+      if (key === 'h') choose(1);
+      else if (key === 'd') choose(0);
       else if (key === 'backspace') undo();
       else if (key === 'enter') void submitTry();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [grow, undo, submitTry]);
+  }, [choose, undo, submitTry]);
 
   // Bloom animation clock.
   useEffect(() => {
-    if (bloomAt === 0) return;
+    if (!bloom) return;
     let frame = 0;
     const tick = (t: number): void => {
       setNow(t);
-      if (t - bloomAt < BLOOM_MS) frame = requestAnimationFrame(tick);
+      if (t - bloom.at < BLOOM_MS) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [bloomAt]);
+  }, [bloom]);
 
   // ---------- Layout ----------
   const padding = 12;
   const labelWidth = width < 340 ? 36 : 46;
-  const cell = Math.max(14, Math.min(28, Math.floor((width - padding * 2 - labelWidth) / n) - 2));
-  const canvasHeight = footer && over ? 72 : 104;
+  const cell = Math.max(14, Math.min(30, Math.floor((width - padding * 2 - labelWidth) / n) - 2));
+  const fixed = 16 + 22 + 12 + 2 * (cell + 6) + 18 + 18 + 48 + 7 * 4;
+  const canvasHeight = Math.max(64, Math.min(360, height - fixed));
 
-  const answerGlyphs = answer ? glyphsOfAttempt(answer) : null;
-  const targetRings: FlakeRing[] = flake.rings.map((glyph, i) =>
-    answerGlyphs ? (answerGlyphs[i] ?? 'plate') : (glyph ?? 'rime')
+  const answerGlyphs = answer ? glyphsOf(answer, flake.rings) : null;
+  const targetCells: Cell[] = flake.rings.map((glyph, i) =>
+    answerGlyphs ? (answerGlyphs[i] ?? 'empty') : (glyph ?? 'rime')
   );
-  const shown = attempt.length > 0 || !lastTry ? attempt : lastTry.attempt;
-  const mine = glyphsOfAttempt(shown);
+  const mineCells: Cell[] = glyphsOf(attempt, flake.rings);
+  const activeRing =
+    !over && hidden.length > 0 && (!full || editing) ? hidden[Math.min(cursor, hidden.length - 1)] : undefined;
 
   // ---------- Canvas ----------
   useEffect(() => {
@@ -209,23 +274,30 @@ export const Game = ({
     const ctx = prepareCanvas(canvas, cssWidth, canvasHeight);
     if (!ctx) return;
     const theme = dark ? NIGHT_THEME : DAY_THEME;
-    const radius = Math.min(canvasHeight / 2 - 4, cssWidth / 4 - 8);
-    const growth = Math.min(1, Math.max(0.05, (now - bloomAt) / BLOOM_MS));
+    const radius = Math.max(20, Math.min(canvasHeight / 2 - 4, cssWidth / 4 - 8));
+    const growth = bloom ? Math.min(1, Math.max(0.05, (now - bloom.at) / BLOOM_MS)) : 1;
     const eased = 1 - (1 - growth) ** 3;
-    drawFlake(ctx, { rings: targetRings, slots: n, cx: cssWidth / 4, cy: canvasHeight / 2, radius, theme });
+    const toRings = (cells: Cell[]): FlakeRing[] => cells.map((c) => (c === 'empty' ? 'rime' : c));
+    drawFlake(ctx, { rings: toRings(targetCells), slots: n, cx: cssWidth / 4, cy: canvasHeight / 2, radius, theme });
     drawFlake(ctx, {
-      rings: mine,
+      rings: toRings(mineCells),
       slots: n,
       cx: (cssWidth * 3) / 4,
       cy: canvasHeight / 2,
       radius,
-      lastGrowth: attempt.length > 0 ? eased : 1,
+      lastGrowth: eased,
+      ...(bloom ? { growRing: bloom.ring } : { growRing: -1 }),
       theme,
     });
   });
 
   // ---------- Render ----------
-  const stripRow = (label: string, cells: Array<Glyph | 'rime' | 'empty'>, aria: string) => (
+  const stripRow = (
+    label: string,
+    cells: Cell[],
+    aria: string,
+    options: { mine: boolean }
+  ) => (
     <div className="flex items-center" style={{ height: cell + 6 }} aria-label={aria}>
       <span
         className="uppercase opacity-60 shrink-0"
@@ -234,41 +306,64 @@ export const Game = ({
         {label}
       </span>
       <div className="flex" style={{ gap: 2 }}>
-        {cells.map((c, i) => (
-          <span
-            key={i}
-            className="flex items-center justify-center"
-            style={{ width: cell, height: cell }}
-            title={c === 'rime' ? 'hidden under rime' : c === 'empty' ? 'not grown yet' : GLYPH_LABEL[c]}
-          >
-            <GlyphIcon glyph={c} size={cell} />
-          </span>
-        ))}
+        {cells.map((c, i) => {
+          const wasFrost = flake.rings[i] === null;
+          const selectable = options.mine && wasFrost && !over;
+          const active = options.mine && i === activeRing;
+          const classes = [
+            'tf-cell',
+            wasFrost && (answer || options.mine) ? 'tf-cell-frost' : '',
+            active ? 'tf-cell-active' : '',
+            selectable ? 'tf-cell-pick' : '',
+          ].join(' ');
+          const titleText =
+            c === 'rime' ? 'hidden under frost' : c === 'empty' ? 'not grown yet' : GLYPH_LABEL[c];
+          return (
+            <span
+              key={i}
+              className={classes}
+              style={{ width: cell, height: cell }}
+              title={titleText}
+              role={selectable ? 'button' : undefined}
+              aria-label={selectable ? `Choose ring ${i + 1}` : undefined}
+              onClick={
+                selectable
+                  ? () => {
+                      setCursor(hidden.indexOf(i));
+                      setEditing(true);
+                    }
+                  : undefined
+              }
+            >
+              <GlyphIcon glyph={c} size={cell} />
+            </span>
+          );
+        })}
       </div>
     </div>
   );
-
-  const targetCells: Array<Glyph | 'rime' | 'empty'> = targetRings.map((r) => r);
-  const mineCells: Array<Glyph | 'rime' | 'empty'> = Array.from({ length: n }, (_, i) => mine[i] ?? 'empty');
 
   const status = failed
     ? 'Could not reach the server. Tap Grow again.'
     : lastTry
       ? describeFeedback(lastTry.feedback, tries.length)
       : '';
-  const finalLine = over && !won ? 'Out of tries. The frost has thawed: see the real flake above.' : '';
+  const finalLine = over && !won ? 'Out of tries. The frost has thawed: see the real flake.' : '';
+  const editTip =
+    lastTry && !over && !changedSinceTry && !editing ? ' Tap a frosted ring to change it.' : '';
   const infoLine = hint
     ? hint.text
     : flake.clues.length > 0
       ? `☁ ${flake.clues.map(clueText).join(' · ')}`
-      : 'Frost hides rings. The ring after the frost gives them away.';
+      : 'Clear rings are filled in for you. The ring after the frost gives it away.';
   const pulse = (which: GameHint['highlight']): string => (hint?.highlight === which ? ' tf-pulse' : '');
+  const growLabel = busy ? 'Growing…' : !changedSinceTry ? 'Change a ring' : 'Grow ❄';
 
   return (
     <div
       ref={rootRef}
-      className="tf-root flex flex-col select-none"
-      style={{ height: INLINE_HEIGHT, padding: `8px ${padding}px`, gap: 4 }}
+      className="tf-root relative flex flex-col select-none"
+      style={{ height, padding: `8px ${padding}px`, gap: 4 }}
     >
       <header className="flex items-baseline justify-between" style={{ height: 22 }}>
         <div className="truncate">
@@ -310,15 +405,15 @@ export const Game = ({
             ))}
         </div>
       </div>
-      {stripRow('Today', targetCells, "Today's flake, ring by ring")}
-      {stripRow('Yours', mineCells, 'Your flake, ring by ring')}
+      {stripRow('Today', targetCells, "Today's flake, ring by ring", { mine: false })}
+      {stripRow('Yours', mineCells, 'Your flake, ring by ring', { mine: true })}
 
       <div className={`text-[12px] truncate${hint ? ' font-medium' : ' opacity-80'}`} style={{ height: 18 }}>
         {infoLine}
       </div>
 
       <div className="text-[12px] font-medium truncate" style={{ height: 18 }} aria-live="polite">
-        {finalLine || status}
+        {finalLine || `${status}${editTip}`}
       </div>
 
       {over && footer ? (
@@ -329,37 +424,37 @@ export const Game = ({
             type="button"
             className="tf-btn tf-btn-quiet"
             onClick={undo}
-            disabled={over || busy || attempt.length === 0}
-            aria-label="Undo last ring"
+            disabled={over || busy || choices.every((c) => c === null)}
+            aria-label="Undo last choice"
           >
             Undo
           </button>
-          {full && !over ? (
+          {full && !over && !editing ? (
             <button
               type="button"
               className={`tf-btn tf-btn-primary flex-1${pulse('grow')}`}
               onClick={() => void submitTry()}
-              disabled={busy}
+              disabled={busy || !changedSinceTry}
             >
-              {busy ? 'Growing…' : 'Grow ❄'}
+              {growLabel}
             </button>
           ) : (
             <>
               <button
                 type="button"
                 className={`tf-btn flex-1${pulse('dry')}`}
-                onClick={() => grow(0)}
+                onClick={() => choose(0)}
                 disabled={over || busy}
-                aria-label="Dry ring"
+                aria-label={`Ring ${(activeRing ?? 0) + 1}: dry`}
               >
                 Dry
               </button>
               <button
                 type="button"
                 className={`tf-btn flex-1${pulse('humid')}`}
-                onClick={() => grow(1)}
+                onClick={() => choose(1)}
                 disabled={over || busy}
-                aria-label="Humid ring"
+                aria-label={`Ring ${(activeRing ?? 0) + 1}: humid`}
               >
                 Humid
               </button>
@@ -367,6 +462,8 @@ export const Game = ({
           )}
         </div>
       )}
+
+      {overlay && <div className="tf-overlay">{overlay}</div>}
     </div>
   );
 };

@@ -13,6 +13,7 @@
 import { redis } from '@devvit/web/server';
 
 import type { DayStats, MyDay } from '../../shared/api.ts';
+import { explain } from '../../shared/puzzle/explain.ts';
 import { feedbackFor, type TryFeedback } from '../../shared/puzzle/feedback.ts';
 import type { Air } from '../../shared/puzzle/model.ts';
 import type { FlakeSpec } from '../../shared/puzzle/types.ts';
@@ -128,6 +129,7 @@ export const myDay = (
     tries,
     done,
     answer: done ? [...spec.seq] : null,
+    why: done ? explain(spec) : null,
     rank: options.rank,
   };
 };

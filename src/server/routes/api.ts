@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 
 import type { ErrorResponse, TodayResponse, TryRequest, TryResponse } from '../../shared/api.ts';
 import { dayFor, puzzleTitle, shortLabel, todayUtc, weekdayName } from '../../shared/puzzle/calendar.ts';
+import { explain } from '../../shared/puzzle/explain.ts';
 import { feedbackFor, isValidAttempt } from '../../shared/puzzle/feedback.ts';
 import { publicOf } from '../../shared/puzzle/rules.ts';
 import {
@@ -95,6 +96,7 @@ api.post('/try', async (c) => {
           tries: [],
           done,
           answer: done ? [...day.spec.seq] : null,
+          why: done ? explain(day.spec) : null,
           rank: null,
         },
         stats: await readStats(date),

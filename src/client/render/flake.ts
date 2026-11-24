@@ -46,8 +46,10 @@ export type FlakeDrawOptions = {
   cy: number;
   radius: number;
   rotation?: number;
-  /** Growth of the last ring, 0..1 (bloom animation). */
+  /** Growth of the animated ring, 0..1 (bloom animation). */
   lastGrowth?: number;
+  /** Ring that blooms (defaults to the last ring). */
+  growRing?: number;
   /** Rime band counts to label, keyed by the band's first ring. */
   rimeLabels?: ReadonlyArray<{ from: number; to: number; label: string }>;
   theme: FlakeTheme;
@@ -193,7 +195,7 @@ export const drawFlake = (ctx: CanvasRenderingContext2D, options: FlakeDrawOptio
     // Pass 1: ice rings.
     rings.forEach((ring, i) => {
       if (ring === 'rime') return;
-      const growth = i === rings.length - 1 ? lastGrowth : 1;
+      const growth = i === (options.growRing ?? rings.length - 1) ? lastGrowth : 1;
       drawRing(ctx, ring, seedRadius + i * w, w, growth, theme);
     });
     // Pass 2: rime over contiguous hidden runs.
