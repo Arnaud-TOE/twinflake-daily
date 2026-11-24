@@ -1,0 +1,88 @@
+import '../src/client/index.css';
+
+import { StrictMode, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+
+import { Game, type TryResult } from '../src/client/game/Game.tsx';
+import { feedbackFor } from '../src/shared/puzzle/feedback.ts';
+import { addDays, generateDay } from '../src/shared/puzzle/generate.ts';
+import { toSeq, type Air } from '../src/shared/puzzle/model.ts';
+import { publicOf } from '../src/shared/puzzle/rules.ts';
+
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WIDTHS = [288, 360, 600, 880];
+const FIRST_DAY = '2026-12-01';
+
+const daysBetween = (a: string, b: string): number =>
+  Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+const Bench = () => {
+  const [date, setDate] = useState(FIRST_DAY);
+  const [width, setWidth] = useState(360);
+  const [debug, setDebug] = useState(false);
+  const day = useMemo(() => generateDay(date), [date]);
+  const flake = useMemo(() => publicOf(day.spec), [day]);
+  const number = daysBetween(FIRST_DAY, date) + 1;
+
+  let tries = 0;
+  const submit = async (attempt: Air[]): Promise<TryResult> => {
+    tries += 1;
+    const feedback = feedbackFor(day.spec, attempt);
+    const done = feedback.twin || tries >= 3;
+    return { feedback, answer: done ? day.spec.seq : null };
+  };
+
+  return (
+    <div style={{ padding: 16, fontFamily: 'system-ui', display: 'grid', gap: 12 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button onClick={() => setDate(addDays(date, -1))}>◀</button>
+        <strong>
+          {date} · {DAY_NAMES[day.weekday]}
+        </strong>
+        <button onClick={() => setDate(addDays(date, 1))}>▶</button>
+        {WIDTHS.map((w) => (
+          <button key={w} onClick={() => setWidth(w)} style={{ fontWeight: w === width ? 700 : 400 }}>
+            {w}px
+          </button>
+        ))}
+        <label>
+          <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} /> debug
+        </label>
+      </div>
+      <div style={{ width, outline: '1px dashed rgba(127,127,127,0.5)' }}>
+        <Game
+          key={date}
+          flake={flake}
+          title={`Twinflake #${number}`}
+          subtitle={DAY_NAMES[day.weekday] ?? ''}
+          submit={submit}
+        />
+      </div>
+      {debug && (
+        <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>
+          {JSON.stringify(
+            {
+              answer: toSeq(toMaskOf(day.spec.seq), day.spec.n).join(''),
+              difficulty: day.validation.difficulty,
+              tierMax: day.validation.solve.tierMax,
+              steps: day.validation.solve.steps.map((s) => `r${s.round} T${s.tier} ring ${s.ring}=${s.value} (${s.reason.kind})`),
+            },
+            null,
+            2
+          )}
+        </pre>
+      )}
+    </div>
+  );
+};
+
+const toMaskOf = (seq: readonly Air[]): number => seq.reduce<number>((m, a, i) => m | (a << i), 0);
+
+const root = document.getElementById('root');
+if (root) {
+  createRoot(root).render(
+    <StrictMode>
+      <Bench />
+    </StrictMode>
+  );
+}

@@ -1,1 +1,80 @@
 @import 'tailwindcss';
+@source '../';
+
+:root {
+  color-scheme: light dark;
+  --tf-bg: #f4f7fa;
+  --tf-ink: #14293a;
+  --tf-btn: #ffffff;
+  --tf-btn-ink: #14293a;
+  --tf-btn-edge: rgba(20, 41, 58, 0.22);
+  --tf-primary: #14293a;
+  --tf-primary-ink: #f4f7fa;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --tf-bg: #0d1317;
+    --tf-ink: #eef7ff;
+    --tf-btn: #182229;
+    --tf-btn-ink: #eef7ff;
+    --tf-btn-edge: rgba(238, 247, 255, 0.18);
+    --tf-primary: #eef7ff;
+    --tf-primary-ink: #0d1317;
+  }
+}
+
+html,
+body {
+  background: var(--tf-bg);
+  color: var(--tf-ink);
+  margin: 0;
+  /* Never trap the feed scroll (Devvit inline rule). */
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tf-root {
+  -webkit-touch-callout: none;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+.tf-btn {
+  height: 48px;
+  min-width: 56px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--tf-btn-edge);
+  background: var(--tf-btn);
+  color: var(--tf-btn-ink);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 80ms ease-out, opacity 120ms;
+}
+
+.tf-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tf-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tf-btn:focus-visible {
+  outline: 2px solid var(--tf-ink);
+  outline-offset: 2px;
+}
+
+.tf-btn-primary {
+  background: var(--tf-primary);
+  color: var(--tf-primary-ink);
+  border-color: transparent;
+}
+
+.tf-btn-quiet {
+  min-width: 64px;
+  font-weight: 500;
+  opacity: 0.9;
+}

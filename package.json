@@ -15,7 +15,9 @@
     "test:types": "tsc --build",
     "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\"",
     "test": "npm run test:unit",
-    "check": "npm run test:types && npm run lint && npm run test:unit"
+    "check": "npm run test:types && npm run lint && npm run test:unit",
+    "bench": "vite --config vite.bench.config.ts",
+    "content": "node scripts/content-report.ts"
   },
   "engines": {
     "node": ">=24.0.0"
