@@ -79,18 +79,23 @@ export type DayPlan = {
   clues: readonly [number, number];
   /** Bands shown without a "❄ k humid" count. */
   countlessBands: number;
-  /** Target window for the difficulty score. */
+  /** Target window for the difficulty score (working values, to recalibrate at GATE 1). */
   target: readonly [number, number];
+  /**
+   * Require a "what if" case split. With the current clue catalogue the tiered
+   * solver never needs one (measured on ~40k unique flakes), so no day uses it yet.
+   */
+  caseSplit: boolean;
 };
 
 export const DAY_PLANS: Readonly<Record<Weekday, DayPlan>> = {
-  1: { rings: [8, 9], bands: [1, 1], bandLength: [3, 3], longBand: false, clues: [0, 0], countlessBands: 0, target: [0, 6] },
-  2: { rings: [9, 10], bands: [1, 2], bandLength: [3, 3], longBand: false, clues: [0, 1], countlessBands: 0, target: [5, 8] },
-  3: { rings: [10, 11], bands: [2, 2], bandLength: [3, 4], longBand: true, clues: [1, 1], countlessBands: 0, target: [8, 11] },
-  4: { rings: [10, 12], bands: [2, 2], bandLength: [3, 4], longBand: false, clues: [1, 1], countlessBands: 0, target: [8, 12] },
-  5: { rings: [11, 13], bands: [2, 2], bandLength: [3, 4], longBand: false, clues: [2, 2], countlessBands: 1, target: [10, 14] },
-  6: { rings: [12, 14], bands: [2, 3], bandLength: [3, 4], longBand: false, clues: [2, 2], countlessBands: 0, target: [13, 40] },
-  0: { rings: [9, 12], bands: [1, 2], bandLength: [3, 4], longBand: false, clues: [0, 1], countlessBands: 0, target: [6, 10] },
+  1: { rings: [8, 9], bands: [1, 1], bandLength: [3, 3], longBand: false, clues: [0, 0], countlessBands: 0, target: [0, 6], caseSplit: false },
+  2: { rings: [9, 10], bands: [1, 2], bandLength: [3, 3], longBand: false, clues: [0, 1], countlessBands: 0, target: [5, 9], caseSplit: false },
+  3: { rings: [10, 11], bands: [2, 2], bandLength: [3, 4], longBand: true, clues: [1, 1], countlessBands: 0, target: [9, 13], caseSplit: false },
+  4: { rings: [10, 12], bands: [2, 2], bandLength: [3, 4], longBand: false, clues: [1, 1], countlessBands: 0, target: [9, 14], caseSplit: false },
+  5: { rings: [11, 13], bands: [2, 2], bandLength: [3, 4], longBand: false, clues: [2, 2], countlessBands: 1, target: [12, 17], caseSplit: false },
+  6: { rings: [12, 14], bands: [2, 3], bandLength: [3, 4], longBand: false, clues: [2, 2], countlessBands: 1, target: [15, 40], caseSplit: false },
+  0: { rings: [9, 12], bands: [1, 2], bandLength: [3, 4], longBand: false, clues: [0, 1], countlessBands: 0, target: [6, 11], caseSplit: false },
 };
 
 export const CLUE_KINDS: readonly ClueKind[] = [
@@ -234,6 +239,7 @@ export const generateDay = (
     const spec: FlakeSpec = { n, seq, bands, clues };
     const validation = validateFlake(spec, weekday);
     if (!validation.ok || !isVariedEnough(spec, history)) continue;
+    if (plan.caseSplit !== validation.solve.caseSplits > 0) continue;
     valid += 1;
     const distance = distanceToWindow(validation.difficulty, plan.target);
     if (distance < bestDistance) {

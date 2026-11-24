@@ -54,10 +54,29 @@ export type Validation = {
 const countSolutions = (flake: PublicFlake, limit: number): number =>
   solutions(constraintsOf(flake), limit).length;
 
-export const difficultyOf = (result: SolveResult, unknownRings: number): number =>
-  result.steps.reduce((sum, step) => sum + STEP_WEIGHT[step.tier], 0) +
-  2 * Math.max(0, result.rounds - 1) +
-  0.5 * unknownRings;
+/**
+ * Difficulty = weighted reasoning moves + chain length + unknown rings.
+ * A "move" is one insight (one leak, or one band/clue/split used in a round),
+ * however many rings it settles at once.
+ */
+export const difficultyOf = (result: SolveResult, unknownRings: number): number => {
+  const moves = new Map<string, Tier>();
+  for (const step of result.steps) {
+    const r = step.reason;
+    const id =
+      r.kind === 'leak'
+        ? `leak:${r.from}`
+        : r.kind === 'band'
+          ? `band:${r.band}:${step.round}`
+          : r.kind === 'clue'
+            ? `clue:${r.clue}:${step.round}`
+            : `split:${step.round}`;
+    moves.set(id, step.tier);
+  }
+  let weight = 0;
+  for (const tier of moves.values()) weight += STEP_WEIGHT[tier];
+  return weight + 2 * Math.max(0, result.rounds - 1) + 0.5 * unknownRings;
+};
 
 const minBandLength = (weekday: Weekday): number =>
   weekday === 1 || weekday === 2 ? 2 : 3;
