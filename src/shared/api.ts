@@ -1,18 +1,58 @@
-export type InitResponse = {
-  type: 'init';
-  postId: string;
-  count: number;
-  username: string;
+import type { TryFeedback } from './puzzle/feedback.ts';
+import type { Air } from './puzzle/model.ts';
+import type { PublicFlake } from './puzzle/types.ts';
+
+export type TryRecord = {
+  attempt: Air[];
+  feedback: TryFeedback;
 };
 
-export type IncrementResponse = {
-  type: 'increment';
-  postId: string;
-  count: number;
+export type DayStats = {
+  /** Players who finished today (twin or out of tries). */
+  players: number;
+  /** Twins by number of tries: [in 1, in 2, in 3]. */
+  twins: [number, number, number];
 };
 
-export type DecrementResponse = {
-  type: 'decrement';
-  postId: string;
-  count: number;
+export type MyDay = {
+  loggedIn: boolean;
+  username: string | null;
+  tries: TryRecord[];
+  done: boolean;
+  /** The answer, only once the player is done. */
+  answer: Air[] | null;
+  /** Rank among today's twins, once done with a twin. */
+  rank: { position: number; total: number } | null;
+};
+
+export type TodayResponse = {
+  type: 'today';
+  date: string;
+  title: string;
+  label: string;
+  weekday: string;
+  maxTries: number;
+  flake: PublicFlake;
+  me: MyDay;
+  stats: DayStats;
+};
+
+export type TryRequest = {
+  attempt: Air[];
+  /** Milliseconds since the player's first tap today (for tie-breaks). */
+  elapsedMs: number;
+  /** Try number as counted by the client (used only for logged-out play). */
+  tryNumber: number;
+};
+
+export type TryResponse = {
+  type: 'try';
+  feedback: TryFeedback;
+  me: MyDay;
+  stats: DayStats;
+};
+
+export type ErrorResponse = {
+  type: 'error';
+  message: string;
 };

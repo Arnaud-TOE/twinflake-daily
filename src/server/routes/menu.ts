@@ -1,42 +1,33 @@
-import { Hono } from 'hono';
-import type { UiResponse } from '@devvit/web/shared';
 import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import type { UiResponse } from '@devvit/web/shared';
+import { Hono } from 'hono';
+
+import { todayUtc } from '../../shared/puzzle/calendar.ts';
+import { createPostFor, ensureDailyPost } from '../core/post.ts';
 
 export const menu = new Hono();
 
-menu.post('/post-create', async (c) => {
-  try {
-    const post = await createPost();
+const postUrl = (postId: string): string =>
+  `https://reddit.com/r/${context.subredditName}/comments/${postId}`;
 
-    return c.json<UiResponse>(
-      {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
-      },
-      200
-    );
-  } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<UiResponse>(
-      {
-        showToast: 'Failed to create post',
-      },
-      400
-    );
+/** Moderator fallback if the daily cron did not run: open or create today's post. */
+menu.post('/daily-post', async (c) => {
+  try {
+    const post = await ensureDailyPost(todayUtc());
+    return c.json<UiResponse>({ navigateTo: postUrl(post.id) }, 200);
+  } catch (err) {
+    console.error('Menu daily-post failed', err);
+    return c.json<UiResponse>({ showToast: 'Could not create today’s post' }, 400);
   }
 });
 
-menu.post('/example-form', async (c) => {
-  return c.json<UiResponse>(
-    {
-      showForm: {
-        name: 'exampleForm',
-        form: {
-          title: 'Example form',
-          fields: [{ name: 'message', label: 'Message', type: 'string' }],
-        },
-      },
-    },
-    200
-  );
+/** Moderator tool for testing: a fresh extra post playing today's flake. */
+menu.post('/test-post', async (c) => {
+  try {
+    const post = await createPostFor(todayUtc());
+    return c.json<UiResponse>({ navigateTo: postUrl(post.id) }, 200);
+  } catch (err) {
+    console.error('Menu test-post failed', err);
+    return c.json<UiResponse>({ showToast: 'Could not create a test post' }, 400);
+  }
 });

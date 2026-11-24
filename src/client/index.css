@@ -78,3 +78,41 @@ body {
   font-weight: 500;
   opacity: 0.9;
 }
+
+@keyframes tf-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tf-ink) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--tf-ink) 0%, transparent);
+  }
+}
+
+.tf-pulse {
+  animation: tf-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tf-breathe {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.tf-breathe {
+  animation: tf-breathe 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-pulse,
+  .tf-breathe {
+    animation: none;
+  }
+  .tf-pulse {
+    outline: 2px solid var(--tf-ink);
+  }
+}

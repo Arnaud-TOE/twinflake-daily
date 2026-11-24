@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import type { TryFeedback } from '../../shared/puzzle/feedback.ts';
 import { glyphOf, type Air, type Glyph } from '../../shared/puzzle/model.ts';
@@ -14,15 +22,30 @@ export type TryResult = {
   answer: Air[] | null;
 };
 
+export type PastTry = { attempt: Air[]; feedback: TryFeedback };
+
+export type SubmitMeta = { elapsedMs: number; tryNumber: number };
+
+/** A guided-step hint (tutorial seed): a line of text and a button to pulse. */
+export type GameHint = {
+  text: string;
+  highlight: 'dry' | 'humid' | 'grow' | null;
+};
+
 export type GameProps = {
   flake: PublicFlake;
   title: string;
   subtitle: string;
   maxTries?: number;
-  submit: (attempt: Air[]) => Promise<TryResult>;
+  initialTries?: PastTry[];
+  initialAnswer?: Air[] | null;
+  /** Shown under the board once the game is over (stats, rank, buttons). */
+  footer?: ReactNode;
+  hint?: GameHint | null;
+  onAttemptChange?: (attempt: Air[]) => void;
+  onTry?: (result: TryResult, tries: PastTry[]) => void;
+  submit: (attempt: Air[], meta: SubmitMeta) => Promise<TryResult>;
 };
-
-type PastTry = { attempt: Air[]; feedback: TryFeedback };
 
 const BAND_NAMES = ['A', 'B', 'C', 'D'];
 const BLOOM_MS = 260;
@@ -68,27 +91,46 @@ const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
   return `Try ${tryNumber}: ${parts.join(' · ')}`;
 };
 
-export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps) => {
+export const Game = ({
+  flake,
+  title,
+  subtitle,
+  maxTries = 3,
+  initialTries = [],
+  initialAnswer = null,
+  footer,
+  hint = null,
+  onAttemptChange,
+  onTry,
+  submit,
+}: GameProps) => {
   const [rootRef, width] = useWidth();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const firstTapAt = useRef<number | null>(null);
   const dark = useDarkMode();
   const [attempt, setAttempt] = useState<Air[]>([]);
-  const [tries, setTries] = useState<PastTry[]>([]);
-  const [answer, setAnswer] = useState<Air[] | null>(null);
+  const [tries, setTries] = useState<PastTry[]>(initialTries);
+  const [answer, setAnswer] = useState<Air[] | null>(initialAnswer);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [bloomAt, setBloomAt] = useState(0);
   const [now, setNow] = useState(0);
 
   const n = flake.n;
   const lastTry = tries[tries.length - 1];
   const won = lastTry?.feedback.twin === true;
-  const over = won || tries.length >= maxTries;
+  const over = won || tries.length >= maxTries || answer !== null;
   const full = attempt.length === n;
+
+  useEffect(() => {
+    onAttemptChange?.(attempt);
+  }, [attempt, onAttemptChange]);
 
   // ---------- Actions ----------
   const grow = useCallback(
     (air: Air) => {
       if (over || busy || attempt.length >= n) return;
+      if (firstTapAt.current === null) firstTapAt.current = performance.now();
       setAttempt((prev) => (prev.length < n ? [...prev, air] : prev));
       setBloomAt(performance.now());
     },
@@ -103,19 +145,27 @@ export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps
   const submitTry = useCallback(async () => {
     if (over || busy || attempt.length !== n) return;
     setBusy(true);
+    setFailed(false);
     try {
-      const result = await submit(attempt);
-      setTries((prev) => [...prev, { attempt, feedback: result.feedback }]);
+      const elapsedMs = firstTapAt.current === null ? 0 : performance.now() - firstTapAt.current;
+      const result = await submit(attempt, { elapsedMs, tryNumber: tries.length + 1 });
+      const nextTries = [...tries, { attempt, feedback: result.feedback }];
+      setTries(nextTries);
       if (result.answer) setAnswer(result.answer);
       if (!result.feedback.twin) setAttempt([]);
+      onTry?.(result, nextTries);
+    } catch (err) {
+      console.error('Try failed', err);
+      setFailed(true);
     } finally {
       setBusy(false);
     }
-  }, [over, busy, attempt, n, submit]);
+  }, [over, busy, attempt, n, submit, tries, onTry]);
 
   // Keyboard: H = humid, D = dry, Backspace = undo, Enter = grow.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
+      if (event.target instanceof HTMLInputElement) return;
       const key = event.key.toLowerCase();
       if (key === 'h') grow(1);
       else if (key === 'd') grow(0);
@@ -142,13 +192,14 @@ export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps
   const padding = 12;
   const labelWidth = width < 340 ? 36 : 46;
   const cell = Math.max(14, Math.min(28, Math.floor((width - padding * 2 - labelWidth) / n) - 2));
-  const canvasHeight = 104;
+  const canvasHeight = footer && over ? 72 : 104;
 
   const answerGlyphs = answer ? glyphsOfAttempt(answer) : null;
   const targetRings: FlakeRing[] = flake.rings.map((glyph, i) =>
     answerGlyphs ? (answerGlyphs[i] ?? 'plate') : (glyph ?? 'rime')
   );
-  const mine = glyphsOfAttempt(attempt.length > 0 || !lastTry ? attempt : lastTry.attempt);
+  const shown = attempt.length > 0 || !lastTry ? attempt : lastTry.attempt;
+  const mine = glyphsOfAttempt(shown);
 
   // ---------- Canvas ----------
   useEffect(() => {
@@ -161,14 +212,7 @@ export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps
     const radius = Math.min(canvasHeight / 2 - 4, cssWidth / 4 - 8);
     const growth = Math.min(1, Math.max(0.05, (now - bloomAt) / BLOOM_MS));
     const eased = 1 - (1 - growth) ** 3;
-    drawFlake(ctx, {
-      rings: targetRings,
-      slots: n,
-      cx: cssWidth / 4,
-      cy: canvasHeight / 2,
-      radius,
-      theme,
-    });
+    drawFlake(ctx, { rings: targetRings, slots: n, cx: cssWidth / 4, cy: canvasHeight / 2, radius, theme });
     drawFlake(ctx, {
       rings: mine,
       slots: n,
@@ -205,13 +249,20 @@ export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps
   );
 
   const targetCells: Array<Glyph | 'rime' | 'empty'> = targetRings.map((r) => r);
-  const mineCells: Array<Glyph | 'rime' | 'empty'> = Array.from(
-    { length: n },
-    (_, i) => mine[i] ?? 'empty'
-  );
+  const mineCells: Array<Glyph | 'rime' | 'empty'> = Array.from({ length: n }, (_, i) => mine[i] ?? 'empty');
 
-  const status = lastTry ? describeFeedback(lastTry.feedback, tries.length) : '';
-  const finalLine = over && !won ? 'Out of tries — the frost has thawed. See you tomorrow.' : '';
+  const status = failed
+    ? 'Could not reach the server. Tap Grow again.'
+    : lastTry
+      ? describeFeedback(lastTry.feedback, tries.length)
+      : '';
+  const finalLine = over && !won ? 'Out of tries. The frost has thawed: see the real flake above.' : '';
+  const infoLine = hint
+    ? hint.text
+    : flake.clues.length > 0
+      ? `☁ ${flake.clues.map(clueText).join(' · ')}`
+      : 'Frost hides rings. The ring after the frost gives them away.';
+  const pulse = (which: GameHint['highlight']): string => (hint?.highlight === which ? ' tf-pulse' : '');
 
   return (
     <div
@@ -224,7 +275,7 @@ export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps
           <span className="font-semibold tracking-wide">{title}</span>
           <span className="opacity-60 ml-2 text-sm">{subtitle}</span>
         </div>
-        <div className="flex gap-1" aria-label={`${maxTries - tries.length} tries left`}>
+        <div className="flex gap-1" aria-label={`${Math.max(0, maxTries - tries.length)} tries left`}>
           {Array.from({ length: maxTries }, (_, k) => (
             <span
               key={k}
@@ -245,55 +296,77 @@ export const Game = ({ flake, title, subtitle, maxTries = 3, submit }: GameProps
 
       <div className="flex items-center text-[11px] opacity-80" style={{ height: 12, paddingLeft: labelWidth }}>
         <div className="relative" style={{ width: (cell + 2) * n, height: 12 }}>
-          {flake.bands.map((band, b) => (
-            <span
-              key={b}
-              className="absolute text-center whitespace-nowrap"
-              style={{ left: band.from * (cell + 2), width: (band.to - band.from + 1) * (cell + 2) - 2 }}
-            >
-              {(band.to - band.from + 1) * (cell + 2) < 84
-                ? `${BAND_NAMES[b]} ❄${band.count ?? '?'}`
-                : `❄ ${BAND_NAMES[b]} · ${band.count === null ? '? humid' : `${band.count} humid`}`}
-            </span>
-          ))}
+          {!answer &&
+            flake.bands.map((band, b) => (
+              <span
+                key={b}
+                className="absolute text-center whitespace-nowrap"
+                style={{ left: band.from * (cell + 2), width: (band.to - band.from + 1) * (cell + 2) - 2 }}
+              >
+                {(band.to - band.from + 1) * (cell + 2) < 84
+                  ? `${BAND_NAMES[b]} ❄${band.count ?? '?'}`
+                  : `❄ ${BAND_NAMES[b]} · ${band.count === null ? '? humid' : `${band.count} humid`}`}
+              </span>
+            ))}
         </div>
       </div>
       {stripRow('Today', targetCells, "Today's flake, ring by ring")}
       {stripRow('Yours', mineCells, 'Your flake, ring by ring')}
 
-      <div className="text-[12px] opacity-80 truncate" style={{ height: 18 }}>
-        {flake.clues.length > 0 ? `☁ ${flake.clues.map(clueText).join(' · ')}` : 'Frost hides rings. The next ring gives them away.'}
+      <div className={`text-[12px] truncate${hint ? ' font-medium' : ' opacity-80'}`} style={{ height: 18 }}>
+        {infoLine}
       </div>
 
       <div className="text-[12px] font-medium truncate" style={{ height: 18 }} aria-live="polite">
         {finalLine || status}
       </div>
 
-      <div className="flex items-center gap-2 mt-auto" style={{ height: 48 }}>
-        <button
-          type="button"
-          className="tf-btn tf-btn-quiet"
-          onClick={undo}
-          disabled={over || busy || attempt.length === 0}
-          aria-label="Undo last ring"
-        >
-          Undo
-        </button>
-        {full && !over ? (
-          <button type="button" className="tf-btn tf-btn-primary flex-1" onClick={() => void submitTry()} disabled={busy}>
-            Grow ❄
+      {over && footer ? (
+        <div className="mt-auto">{footer}</div>
+      ) : (
+        <div className="flex items-center gap-2 mt-auto" style={{ height: 48 }}>
+          <button
+            type="button"
+            className="tf-btn tf-btn-quiet"
+            onClick={undo}
+            disabled={over || busy || attempt.length === 0}
+            aria-label="Undo last ring"
+          >
+            Undo
           </button>
-        ) : (
-          <>
-            <button type="button" className="tf-btn flex-1" onClick={() => grow(0)} disabled={over || busy} aria-label="Dry ring">
-              Dry
+          {full && !over ? (
+            <button
+              type="button"
+              className={`tf-btn tf-btn-primary flex-1${pulse('grow')}`}
+              onClick={() => void submitTry()}
+              disabled={busy}
+            >
+              {busy ? 'Growing…' : 'Grow ❄'}
             </button>
-            <button type="button" className="tf-btn flex-1" onClick={() => grow(1)} disabled={over || busy} aria-label="Humid ring">
-              Humid
-            </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`tf-btn flex-1${pulse('dry')}`}
+                onClick={() => grow(0)}
+                disabled={over || busy}
+                aria-label="Dry ring"
+              >
+                Dry
+              </button>
+              <button
+                type="button"
+                className={`tf-btn flex-1${pulse('humid')}`}
+                onClick={() => grow(1)}
+                disabled={over || busy}
+                aria-label="Humid ring"
+              >
+                Humid
+              </button>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 };

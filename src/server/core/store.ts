@@ -1,0 +1,169 @@
+/**
+ * Redis storage. Only hashes, sorted sets and plain keys (Devvit Redis has no
+ * lists or key listing). Every per-day key expires.
+ *
+ *   tf:posts            hash   postId -> date
+ *   tf:daypost          hash   date -> postId of that day's official post
+ *   tf:daypost:lock     hash   date -> "1" (idempotent creation)
+ *   tf:play:{date}      hash   userId -> JSON { tries: ["0110..."], done, elapsedMs }
+ *   tf:stats:{date}     hash   players, t1, t2, t3
+ *   tf:rank:{date}      zset   userId -> tries * 1e7 + elapsedMs (lower is better)
+ */
+
+import { redis } from '@devvit/web/server';
+
+import type { DayStats, MyDay } from '../../shared/api.ts';
+import { feedbackFor, type TryFeedback } from '../../shared/puzzle/feedback.ts';
+import type { Air } from '../../shared/puzzle/model.ts';
+import type { FlakeSpec } from '../../shared/puzzle/types.ts';
+
+export const MAX_TRIES = 3;
+const DAY_TTL_SECONDS = 120 * 24 * 3600;
+const MAX_ELAPSED_MS = 9_999_999;
+
+const KEYS = {
+  posts: 'tf:posts',
+  dayPost: 'tf:daypost',
+  dayPostLock: 'tf:daypost:lock',
+  play: (date: string) => `tf:play:${date}`,
+  stats: (date: string) => `tf:stats:${date}`,
+  rank: (date: string) => `tf:rank:${date}`,
+};
+
+type StoredPlay = {
+  tries: string[];
+  done: boolean;
+  elapsedMs: number;
+};
+
+export const encodeAttempt = (attempt: readonly Air[]): string => attempt.join('');
+
+export const decodeAttempt = (text: string): Air[] =>
+  [...text].map((char): Air => (char === '1' ? 1 : 0));
+
+// ---------- Posts ----------
+
+export const postDate = async (postId: string): Promise<string | undefined> =>
+  redis.hGet(KEYS.posts, postId);
+
+export const rememberPost = async (postId: string, date: string): Promise<void> => {
+  await redis.hSet(KEYS.posts, { [postId]: date });
+};
+
+export const forgetPost = async (postId: string): Promise<void> => {
+  await redis.hDel(KEYS.posts, [postId]);
+};
+
+export const officialPostId = async (date: string): Promise<string | undefined> =>
+  redis.hGet(KEYS.dayPost, date);
+
+/** Returns true for exactly one caller per date (triggers may fire twice). */
+export const claimDayPost = async (date: string): Promise<boolean> =>
+  (await redis.hSetNX(KEYS.dayPostLock, date, '1')) === 1;
+
+export const releaseDayPost = async (date: string): Promise<void> => {
+  await redis.hDel(KEYS.dayPostLock, [date]);
+};
+
+export const setOfficialPost = async (date: string, postId: string): Promise<void> => {
+  await redis.hSet(KEYS.dayPost, { [date]: postId });
+};
+
+// ---------- Plays ----------
+
+const parsePlay = (raw: string | undefined): StoredPlay | null => {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'tries' in value &&
+      Array.isArray(value.tries) &&
+      'done' in value &&
+      typeof value.done === 'boolean'
+    ) {
+      const tries = value.tries.filter((t: unknown): t is string => typeof t === 'string');
+      const elapsedMs = 'elapsedMs' in value && typeof value.elapsedMs === 'number' ? value.elapsedMs : 0;
+      return { tries, done: value.done, elapsedMs };
+    }
+  } catch {
+    // Corrupt entry: treat as a fresh play.
+  }
+  return null;
+};
+
+export const readPlay = async (date: string, userId: string): Promise<StoredPlay | null> =>
+  parsePlay(await redis.hGet(KEYS.play(date), userId));
+
+export const readStats = async (date: string): Promise<DayStats> => {
+  const h = await redis.hGetAll(KEYS.stats(date));
+  const int = (v: string | undefined): number => (v ? Number.parseInt(v, 10) || 0 : 0);
+  return { players: int(h.players), twins: [int(h.t1), int(h.t2), int(h.t3)] };
+};
+
+export const rankOf = async (
+  date: string,
+  userId: string
+): Promise<{ position: number; total: number } | null> => {
+  const position = await redis.zRank(KEYS.rank(date), userId);
+  if (position === undefined) return null;
+  const total = await redis.zCard(KEYS.rank(date));
+  return { position: position + 1, total };
+};
+
+export const myDay = (
+  spec: FlakeSpec,
+  play: StoredPlay | null,
+  options: { loggedIn: boolean; username: string | null; rank: MyDay['rank'] }
+): MyDay => {
+  const tries = (play?.tries ?? []).map((text) => {
+    const attempt = decodeAttempt(text);
+    return { attempt, feedback: feedbackFor(spec, attempt) };
+  });
+  const done = play?.done ?? false;
+  return {
+    loggedIn: options.loggedIn,
+    username: options.username,
+    tries,
+    done,
+    answer: done ? [...spec.seq] : null,
+    rank: options.rank,
+  };
+};
+
+export type RecordedTry =
+  | { ok: true; play: StoredPlay; feedback: TryFeedback }
+  | { ok: false; reason: 'done' };
+
+/** The server is the referee: it judges the try against the secret answer. */
+export const recordTry = async (
+  spec: FlakeSpec,
+  date: string,
+  userId: string,
+  attempt: Air[],
+  elapsedMs: number
+): Promise<RecordedTry> => {
+  const play = (await readPlay(date, userId)) ?? { tries: [], done: false, elapsedMs: 0 };
+  if (play.done) return { ok: false, reason: 'done' };
+  const feedback = feedbackFor(spec, attempt);
+  play.tries.push(encodeAttempt(attempt));
+  play.elapsedMs = Math.max(0, Math.min(MAX_ELAPSED_MS, Math.round(elapsedMs)));
+  if (feedback.twin || play.tries.length >= MAX_TRIES) play.done = true;
+
+  await redis.hSet(KEYS.play(date), { [userId]: JSON.stringify(play) });
+  await redis.expire(KEYS.play(date), DAY_TTL_SECONDS);
+  if (play.done) {
+    await redis.hIncrBy(KEYS.stats(date), 'players', 1);
+    if (feedback.twin) {
+      await redis.hIncrBy(KEYS.stats(date), `t${play.tries.length}`, 1);
+      await redis.zAdd(KEYS.rank(date), {
+        member: userId,
+        score: play.tries.length * 10_000_000 + play.elapsedMs,
+      });
+      await redis.expire(KEYS.rank(date), DAY_TTL_SECONDS);
+    }
+    await redis.expire(KEYS.stats(date), DAY_TTL_SECONDS);
+  }
+  return { ok: true, play, feedback };
+};
