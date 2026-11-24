@@ -485,6 +485,7 @@ export const Game = ({
 
       <canvas
         ref={canvasRef}
+        className={busy ? 'tf-breathe' : undefined}
         aria-label="Today's flake on the left, yours on the right"
       />
 
