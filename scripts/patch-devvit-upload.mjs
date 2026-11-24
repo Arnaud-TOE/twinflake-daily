@@ -24,6 +24,17 @@ const patches = [
     from: /sourcemap: 'external'/g,
     to: 'sourcemap: false',
   },
+  {
+    // Gzip large RPC bodies (Reddit's API accepts Content-Encoding: gzip):
+    // the Create request drops from ~3.3 MB to ~0.5 MB.
+    file: path.join(root, 'node_modules/@devvit/cli/dist/util/fetch-twirp-rpc.js'),
+    from: /body: data instanceof Uint8Array \? data : JSON\.stringify\(data\),/,
+    to:
+      "body: ((raw) => { const size = typeof raw === 'string' ? Buffer.byteLength(raw) : raw.byteLength; " +
+      "if (size < 65536) return raw; headers.set('content-encoding', 'gzip'); " +
+      "return globalThis.process.getBuiltinModule('node:zlib').gzipSync(raw); })" +
+      '(data instanceof Uint8Array ? data : JSON.stringify(data)),',
+  },
 ];
 
 let changed = 0;
