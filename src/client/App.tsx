@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { DayStats, ErrorResponse, MyDay, TodayResponse, TryResponse } from '../shared/api.ts';
 import type { Air } from '../shared/puzzle/model.ts';
@@ -75,6 +75,19 @@ const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
   </div>
 );
 
+/** Best-effort: wake the server (it sleeps when idle) before the player taps Grow. */
+const wakeServer = (): void => {
+  void fetch('/api/ping').catch(() => undefined);
+};
+
+const reportMetric = (name: string, ms: number): void => {
+  void fetch('/api/metric', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, ms }),
+  }).catch(() => undefined);
+};
+
 const ResultFooter = ({ me, stats, onWhy }: { me: MyDay; stats: DayStats; onWhy: () => void }) => {
   const last = me.tries[me.tries.length - 1];
   const twinIn = last?.feedback.twin ? me.tries.length : null;
@@ -117,14 +130,29 @@ export const App = () => {
   const [me, setMe] = useState<MyDay | null>(null);
   const [stats, setStats] = useState<DayStats | null>(null);
   const [showWhy, setShowWhy] = useState(false);
+  const wokeFor = useRef<{ first: boolean; full: boolean }>({ first: false, full: false });
+  const onAttemptChange = useCallback((attempt: Array<Air | null>) => {
+    const decided = attempt.filter((a) => a !== null).length;
+    const complete = attempt.every((a) => a !== null);
+    if (!wokeFor.current.first && decided > 0) {
+      wokeFor.current.first = true;
+      wakeServer();
+    }
+    if (!wokeFor.current.full && complete) {
+      wokeFor.current.full = true;
+      wakeServer();
+    }
+  }, []);
   const height = useViewportHeight();
 
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    const t0 = performance.now();
     fetchToday()
       .then((data) => {
+        reportMetric('today_rtt', performance.now() - t0);
         if (cancelled) return;
         setToday(data);
         setMe(data.me);
@@ -145,7 +173,9 @@ export const App = () => {
   };
 
   const submit = useCallback(async (attempt: Air[], meta: SubmitMeta): Promise<TryResult> => {
+    const t0 = performance.now();
     const res = await postTry(attempt, meta);
+    reportMetric('try_rtt', performance.now() - t0);
     setMe(res.me);
     setStats(res.stats);
     return { feedback: res.feedback, answer: res.me.answer };
@@ -193,6 +223,7 @@ export const App = () => {
       initialTries={me.tries}
       initialAnswer={me.answer}
       submit={submit}
+      onAttemptChange={onAttemptChange}
       footer={<ResultFooter me={me} stats={stats} onWhy={() => setShowWhy(true)} />}
       overlay={showWhy && me.why ? <WhyPanel why={me.why} onClose={() => setShowWhy(false)} /> : undefined}
     />

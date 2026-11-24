@@ -147,3 +147,21 @@ api.post('/try', async (c) => {
     return c.json(error('Could not judge this try.'), 500);
   }
 });
+
+/** Warm-up call: wakes a cold server before the player taps Grow. */
+api.get('/ping', (c) => c.json({ type: 'pong' }));
+
+/** Client-measured round trips, logged for performance tuning (no personal data). */
+api.post('/metric', async (c) => {
+  try {
+    const body: unknown = await c.req.json();
+    if (typeof body === 'object' && body !== null && 'name' in body && 'ms' in body) {
+      const name = typeof body.name === 'string' ? body.name.slice(0, 32) : 'unknown';
+      const ms = typeof body.ms === 'number' && Number.isFinite(body.ms) ? Math.round(body.ms) : -1;
+      console.log(`[client] ${name}=${ms}ms`);
+    }
+  } catch {
+    // Metrics are best effort.
+  }
+  return c.json({ type: 'ok' });
+});
