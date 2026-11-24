@@ -17,7 +17,8 @@
     "test": "npm run test:unit",
     "check": "npm run test:types && npm run lint && npm run test:unit",
     "bench": "vite --config vite.bench.config.ts",
-    "content": "node scripts/content-report.ts"
+    "content": "node scripts/content-report.ts",
+    "postinstall": "node scripts/patch-devvit-upload.mjs"
   },
   "engines": {
     "node": ">=24.0.0"
