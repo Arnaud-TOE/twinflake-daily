@@ -18,6 +18,9 @@ export type FlakeTheme = {
   rime: string;
   rimeEdge: string;
   seed: string;
+  /** Rings the player decided (thawed frost). */
+  accent: string;
+  accentSoft: string;
 };
 
 export const NIGHT_THEME: FlakeTheme = {
@@ -26,6 +29,8 @@ export const NIGHT_THEME: FlakeTheme = {
   rime: 'rgba(112, 140, 160, 0.62)',
   rimeEdge: 'rgba(226, 238, 246, 0.9)',
   seed: '#ffffff',
+  accent: '#7cc8ff',
+  accentSoft: 'rgba(124, 200, 255, 0.3)',
 };
 
 export const DAY_THEME: FlakeTheme = {
@@ -34,6 +39,8 @@ export const DAY_THEME: FlakeTheme = {
   rime: 'rgba(126, 146, 160, 0.85)',
   rimeEdge: 'rgba(60, 80, 96, 0.9)',
   seed: '#14293a',
+  accent: '#1667b5',
+  accentSoft: 'rgba(22, 103, 181, 0.22)',
 };
 
 export type FlakeRing = Glyph | 'rime';
@@ -52,13 +59,20 @@ export type FlakeDrawOptions = {
   growRing?: number;
   /** Rime band counts to label, keyed by the band's first ring. */
   rimeLabels?: ReadonlyArray<{ from: number; to: number; label: string }>;
+  /** Rings drawn in the accent colour (the player's own choices). */
+  accentRings?: ReadonlySet<number>;
   theme: FlakeTheme;
 };
 
 const ARMS = 6;
 const SIDE_ANGLE = Math.PI / 3;
 
-const hexagon = (ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void => {
+const hexagon = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number
+): void => {
   ctx.beginPath();
   for (let k = 0; k < 6; k += 1) {
     const a = (Math.PI / 3) * k + Math.PI / 6;
@@ -77,12 +91,13 @@ const drawRing = (
   a: number,
   w: number,
   growth: number,
-  theme: FlakeTheme
+  theme: FlakeTheme,
+  accent = false
 ): void => {
   const b = a + w * growth;
   const spineWidth = Math.max(1.2, w * 0.16);
-  ctx.strokeStyle = theme.ice;
-  ctx.fillStyle = theme.iceSoft;
+  ctx.strokeStyle = accent ? theme.accent : theme.ice;
+  ctx.fillStyle = accent ? theme.accentSoft : theme.iceSoft;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -98,7 +113,10 @@ const drawRing = (
     for (const sign of [1, -1]) {
       ctx.beginPath();
       ctx.moveTo(from, 0);
-      ctx.lineTo(from + length * Math.cos(SIDE_ANGLE), sign * length * Math.sin(SIDE_ANGLE));
+      ctx.lineTo(
+        from + length * Math.cos(SIDE_ANGLE),
+        sign * length * Math.sin(SIDE_ANGLE)
+      );
       ctx.stroke();
     }
   };
@@ -179,7 +197,10 @@ const drawRime = (
   }
 };
 
-export const drawFlake = (ctx: CanvasRenderingContext2D, options: FlakeDrawOptions): void => {
+export const drawFlake = (
+  ctx: CanvasRenderingContext2D,
+  options: FlakeDrawOptions
+): void => {
   const { rings, slots, cx, cy, radius, theme } = options;
   const rotation = options.rotation ?? -Math.PI / 2;
   const seedRadius = radius * 0.12;
@@ -195,8 +216,17 @@ export const drawFlake = (ctx: CanvasRenderingContext2D, options: FlakeDrawOptio
     // Pass 1: ice rings.
     rings.forEach((ring, i) => {
       if (ring === 'rime') return;
-      const growth = i === (options.growRing ?? rings.length - 1) ? lastGrowth : 1;
-      drawRing(ctx, ring, seedRadius + i * w, w, growth, theme);
+      const growth =
+        i === (options.growRing ?? rings.length - 1) ? lastGrowth : 1;
+      drawRing(
+        ctx,
+        ring,
+        seedRadius + i * w,
+        w,
+        growth,
+        theme,
+        options.accentRings?.has(i) ?? false
+      );
     });
     // Pass 2: rime over contiguous hidden runs.
     let i = 0;
@@ -207,7 +237,14 @@ export const drawFlake = (ctx: CanvasRenderingContext2D, options: FlakeDrawOptio
       }
       const from = i;
       while (i < rings.length && rings[i] === 'rime') i += 1;
-      drawRime(ctx, seedRadius + from * w, seedRadius + i * w, w, theme, from * 7 + arm * 131 + 1);
+      drawRime(
+        ctx,
+        seedRadius + from * w,
+        seedRadius + i * w,
+        w,
+        theme,
+        from * 7 + arm * 131 + 1
+      );
     }
     ctx.restore();
   }

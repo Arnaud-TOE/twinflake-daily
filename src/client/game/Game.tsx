@@ -318,62 +318,81 @@ export const Game = ({
     const ctx = prepareCanvas(canvas, cssWidth, canvasHeight);
     if (!ctx) return;
     const theme = dark ? NIGHT_THEME : DAY_THEME;
-    // Side by side on wide boards; stacked when the board is tall and narrow (phones).
-    const sideRadius = Math.min((canvasHeight - 14) / 2 - 4, cssWidth / 4 - 8);
-    const stackRadius = Math.min(canvasHeight / 4 - 6, cssWidth / 2 - 48);
-    const stacked = stackRadius > sideRadius * 1.15;
-    const radius = Math.max(20, stacked ? stackRadius : sideRadius);
-    const centers = stacked
-      ? [
-          { x: cssWidth / 2, y: canvasHeight / 4 },
-          { x: cssWidth / 2, y: (canvasHeight * 3) / 4 },
-        ]
-      : [
-          { x: cssWidth / 4, y: (canvasHeight - 14) / 2 },
-          { x: (cssWidth * 3) / 4, y: (canvasHeight - 14) / 2 },
-        ];
     const growth = bloom
       ? Math.min(1, Math.max(0.05, (now - bloom.at) / BLOOM_MS))
       : 1;
     const eased = 1 - (1 - growth) ** 3;
     const toRings = (cells: Cell[]): FlakeRing[] =>
       cells.map((c) => (c === 'empty' ? 'rime' : c));
-    const [todayAt, yoursAt] = centers;
-    if (!todayAt || !yoursAt) return;
+    const decided = new Set(hidden.filter((_, k) => choices[k] !== null));
+    const label = (
+      text: string,
+      x: number,
+      y: number,
+      align: CanvasTextAlign,
+      color: string
+    ): void => {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.75;
+      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = align;
+      ctx.fillText(text, x, y);
+      ctx.restore();
+    };
+
+    // Narrow boards (phones): one big flake. The clear rings are the same in
+    // both flakes, so today's flake is drawn once and your choices thaw its frost.
+    if (cssWidth < 520) {
+      const radius = Math.max(
+        24,
+        Math.min(canvasHeight / 2 - 6, cssWidth / 2 - 6)
+      );
+      drawFlake(ctx, {
+        rings: toRings(answer ? targetCells : mineCells),
+        slots: n,
+        cx: cssWidth / 2,
+        cy: canvasHeight / 2,
+        radius,
+        lastGrowth: eased,
+        growRing: bloom && !answer ? bloom.ring : -1,
+        ...(answer ? {} : { accentRings: decided }),
+        theme,
+      });
+      label('TODAY', 0, 8, 'left', theme.ice);
+      if (!answer && decided.size > 0)
+        label('● YOUR CHOICES', cssWidth, 8, 'right', theme.accent);
+      return;
+    }
+
+    // Wide boards: today's flake and yours, side by side.
+    const radius = Math.max(
+      20,
+      Math.min((canvasHeight - 14) / 2 - 4, cssWidth / 4 - 8)
+    );
+    const cy = (canvasHeight - 14) / 2;
     drawFlake(ctx, {
       rings: toRings(targetCells),
       slots: n,
-      cx: todayAt.x,
-      cy: todayAt.y,
+      cx: cssWidth / 4,
+      cy,
       radius,
       theme,
     });
     drawFlake(ctx, {
       rings: toRings(mineCells),
       slots: n,
-      cx: yoursAt.x,
-      cy: yoursAt.y,
+      cx: (cssWidth * 3) / 4,
+      cy,
       radius,
       lastGrowth: eased,
-      ...(bloom ? { growRing: bloom.ring } : { growRing: -1 }),
+      growRing: bloom ? bloom.ring : -1,
+      ...(answer ? {} : { accentRings: decided }),
       theme,
     });
-    // Labels: which flake is which.
-    ctx.save();
-    ctx.fillStyle = theme.ice;
-    ctx.globalAlpha = 0.6;
-    ctx.font = '600 10px system-ui, sans-serif';
-    ctx.textBaseline = 'middle';
-    if (stacked) {
-      ctx.textAlign = 'left';
-      ctx.fillText('TODAY', 2, todayAt.y - radius + 8);
-      ctx.fillText('YOURS', 2, yoursAt.y - radius + 8);
-    } else {
-      ctx.textAlign = 'center';
-      ctx.fillText('TODAY', todayAt.x, canvasHeight - 6);
-      ctx.fillText('YOURS', yoursAt.x, canvasHeight - 6);
-    }
-    ctx.restore();
+    label('TODAY', cssWidth / 4, canvasHeight - 6, 'center', theme.ice);
+    label('YOURS', (cssWidth * 3) / 4, canvasHeight - 6, 'center', theme.ice);
   });
 
   // ---------- Render ----------
