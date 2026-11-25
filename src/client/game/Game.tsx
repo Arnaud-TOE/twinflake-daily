@@ -310,6 +310,19 @@ export const Game = ({
       ? hidden[Math.min(cursor, hidden.length - 1)]
       : undefined;
 
+  // One label format for every band, chosen so the narrowest band still fits.
+  const narrowestBand = Math.min(
+    ...flake.bands.map((band) => band.to - band.from + 1)
+  );
+  const fullBandLabels = (narrowestBand + 1) * (cell + 2) >= 74;
+  const bandLabel = (b: number, count: number | null): string => {
+    const name = BAND_NAMES[b] ?? '?';
+    const value = count === null ? '?' : String(count);
+    return fullBandLabels
+      ? `❄ ${name} · ${value} humid`
+      : `❄ ${name} · ${value}`;
+  };
+
   // ---------- Canvas ----------
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -547,13 +560,12 @@ export const Game = ({
                 key={b}
                 className="absolute text-center whitespace-nowrap"
                 style={{
-                  left: band.from * (cell + 2),
-                  width: (band.to - band.from + 1) * (cell + 2) - 2,
+                  // A label may spill half a cell into the clear ring beside its band.
+                  left: band.from * (cell + 2) - (cell + 2) / 2,
+                  width: (band.to - band.from + 2) * (cell + 2) - 2,
                 }}
               >
-                {(band.to - band.from + 1) * (cell + 2) < 84
-                  ? `${BAND_NAMES[b]} ❄${band.count ?? '?'}`
-                  : `❄ ${BAND_NAMES[b]} · ${band.count === null ? '? humid' : `${band.count} humid`}`}
+                {bandLabel(b, band.count)}
               </span>
             ))}
         </div>
