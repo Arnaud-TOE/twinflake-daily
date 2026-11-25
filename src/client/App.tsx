@@ -1,6 +1,13 @@
+import { showToast } from '@devvit/web/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { DayStats, ErrorResponse, MyDay, TodayResponse, TryResponse } from '../shared/api.ts';
+import type {
+  DayStats,
+  ErrorResponse,
+  MyDay,
+  TodayResponse,
+  TryResponse,
+} from '../shared/api.ts';
 import type { Air } from '../shared/puzzle/model.ts';
 import { Game, type SubmitMeta, type TryResult } from './game/Game.tsx';
 import { SeedTutorial } from './game/SeedTutorial.tsx';
@@ -24,27 +31,40 @@ const writeSeedDone = (): void => {
 };
 
 const typeOf = (value: unknown): unknown =>
-  typeof value === 'object' && value !== null && 'type' in value ? value.type : undefined;
+  typeof value === 'object' && value !== null && 'type' in value
+    ? value.type
+    : undefined;
 
-const isError = (value: unknown): value is ErrorResponse => typeOf(value) === 'error';
-const isToday = (value: unknown): value is TodayResponse => typeOf(value) === 'today';
+const isError = (value: unknown): value is ErrorResponse =>
+  typeOf(value) === 'error';
+const isToday = (value: unknown): value is TodayResponse =>
+  typeOf(value) === 'today';
 const isTry = (value: unknown): value is TryResponse => typeOf(value) === 'try';
 
 const fetchToday = async (): Promise<TodayResponse> => {
   const res = await fetch('/api/today');
   const data: unknown = await res.json();
-  if (!res.ok || !isToday(data)) throw new Error(isError(data) ? data.message : `HTTP ${res.status}`);
+  if (!res.ok || !isToday(data))
+    throw new Error(isError(data) ? data.message : `HTTP ${res.status}`);
   return data;
 };
 
-const postTry = async (attempt: Air[], meta: SubmitMeta): Promise<TryResponse> => {
+const postTry = async (
+  attempt: Air[],
+  meta: SubmitMeta
+): Promise<TryResponse> => {
   const res = await fetch('/api/try', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ attempt, elapsedMs: meta.elapsedMs, tryNumber: meta.tryNumber }),
+    body: JSON.stringify({
+      attempt,
+      elapsedMs: meta.elapsedMs,
+      tryNumber: meta.tryNumber,
+    }),
   });
   const data: unknown = await res.json();
-  if (!res.ok || !isTry(data)) throw new Error(isError(data) ? data.message : `HTTP ${res.status}`);
+  if (!res.ok || !isTry(data))
+    throw new Error(isError(data) ? data.message : `HTTP ${res.status}`);
   return data;
 };
 
@@ -62,7 +82,12 @@ const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
   <div className="flex flex-col gap-2 text-[13px]">
     <div className="flex items-center justify-between">
       <span className="font-semibold">Why the flake had to be this way</span>
-      <button type="button" className="tf-btn tf-btn-quiet" style={{ height: 36 }} onClick={onClose}>
+      <button
+        type="button"
+        className="tf-btn tf-btn-quiet"
+        style={{ height: 36 }}
+        onClick={onClose}
+      >
         Close
       </button>
     </div>
@@ -71,7 +96,10 @@ const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
         <li key={i}>{line}</li>
       ))}
     </ol>
-    <p className="opacity-70">Clear rings show their own air; the ring after the frost gives the hidden one away.</p>
+    <p className="opacity-70">
+      Clear rings show their own air; the ring after the frost gives the hidden
+      one away.
+    </p>
   </div>
 );
 
@@ -88,27 +116,116 @@ const reportMetric = (name: string, ms: number): void => {
   }).catch(() => undefined);
 };
 
-const ResultFooter = ({ me, stats, onWhy }: { me: MyDay; stats: DayStats; onWhy: () => void }) => {
+type FooterProps = {
+  me: MyDay;
+  stats: DayStats;
+  onWhy: () => void;
+  onShared: () => void;
+};
+
+const postJson = async (
+  url: string
+): Promise<{ ok: boolean; message: string }> => {
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const data: unknown = await res.json();
+    const message = isError(data) ? data.message : '';
+    return { ok: res.ok, message };
+  } catch {
+    return { ok: false, message: 'No connection. Try again.' };
+  }
+};
+
+const ResultFooter = ({ me, stats, onWhy, onShared }: FooterProps) => {
+  const [busy, setBusy] = useState<'share' | 'flair' | null>(null);
   const last = me.tries[me.tries.length - 1];
   const twinIn = last?.feedback.twin ? me.tries.length : null;
   const twins = stats.twins.reduce((a, b) => a + b, 0);
+  const streak = me.streak?.current ?? 0;
+
+  const share = async (): Promise<void> => {
+    setBusy('share');
+    const res = await postJson('/api/share');
+    setBusy(null);
+    if (res.ok) {
+      onShared();
+      showToast('Your flake joined today’s snowfall in the comments ❄');
+    } else {
+      showToast(res.message || 'Could not share. Try again.');
+    }
+  };
+
+  const flair = async (): Promise<void> => {
+    setBusy('flair');
+    const res = await postJson('/api/flair');
+    setBusy(null);
+    showToast(
+      res.ok
+        ? `You now wear your ❄ ${streak}-day streak`
+        : res.message || 'Could not set your flair.'
+    );
+  };
+
   return (
     <div className="flex flex-col gap-1 text-[12px]" style={{ minHeight: 48 }}>
       <div className="flex justify-between gap-2">
-        <span className="font-semibold">
+        <span className="font-semibold truncate">
           {twinIn ? `Twin in ${twinIn}` : 'No twin today'}
-          {me.rank ? ` · ${ordinal(me.rank.position)} of ${me.rank.total} today` : ''}
+          {me.rank ? ` · ${ordinal(me.rank.position)} of ${me.rank.total}` : ''}
+          {streak >= 1 ? ` · 🔥 ${streak}` : ''}
         </span>
-        <span className="opacity-70">
-          {stats.players === 1 ? 'You are the first flake today' : `${stats.players} played · ${twins} twins`}
+        <span className="opacity-70 shrink-0">
+          {stats.players <= 1
+            ? 'First flake today'
+            : `${stats.players} played · ${twins} twins`}
         </span>
       </div>
-      <div className="flex items-center justify-between gap-2">
-        <span className="opacity-70">
-          {me.loggedIn ? 'New flake at 00:00 UTC.' : 'Log in to keep your streak and rank.'}
-        </span>
+      <div className="flex items-center gap-2">
+        {me.loggedIn ? (
+          <>
+            <button
+              type="button"
+              className="tf-btn tf-btn-primary flex-1"
+              style={{ height: 34 }}
+              onClick={() => void share()}
+              disabled={me.shared || busy !== null}
+              aria-label="Share your spoiler-free result as a comment"
+            >
+              {me.shared
+                ? 'Shared ✓'
+                : busy === 'share'
+                  ? 'Sharing…'
+                  : 'Share result'}
+            </button>
+            {streak >= 1 && (
+              <button
+                type="button"
+                className="tf-btn tf-btn-quiet"
+                style={{ height: 34 }}
+                onClick={() => void flair()}
+                disabled={busy !== null}
+                aria-label="Wear your streak as user flair in this community"
+              >
+                {busy === 'flair' ? '…' : 'Wear streak'}
+              </button>
+            )}
+          </>
+        ) : (
+          <span className="opacity-70 flex-1">
+            Log in to keep a streak and share.
+          </span>
+        )}
         {me.why && me.why.length > 0 && (
-          <button type="button" className="tf-btn tf-btn-quiet" style={{ height: 32 }} onClick={onWhy}>
+          <button
+            type="button"
+            className="tf-btn tf-btn-quiet"
+            style={{ height: 34 }}
+            onClick={onWhy}
+          >
             Why?
           </button>
         )}
@@ -130,7 +247,10 @@ export const App = () => {
   const [me, setMe] = useState<MyDay | null>(null);
   const [stats, setStats] = useState<DayStats | null>(null);
   const [showWhy, setShowWhy] = useState(false);
-  const wokeFor = useRef<{ first: boolean; full: boolean }>({ first: false, full: false });
+  const wokeFor = useRef<{ first: boolean; full: boolean }>({
+    first: false,
+    full: false,
+  });
   const onAttemptChange = useCallback((attempt: Array<Air | null>) => {
     const decided = attempt.filter((a) => a !== null).length;
     const complete = attempt.every((a) => a !== null);
@@ -172,18 +292,24 @@ export const App = () => {
     setReloadKey((k) => k + 1);
   };
 
-  const submit = useCallback(async (attempt: Air[], meta: SubmitMeta): Promise<TryResult> => {
-    const t0 = performance.now();
-    const res = await postTry(attempt, meta);
-    reportMetric('try_rtt', performance.now() - t0);
-    setMe(res.me);
-    setStats(res.stats);
-    return { feedback: res.feedback, answer: res.me.answer };
-  }, []);
+  const submit = useCallback(
+    async (attempt: Air[], meta: SubmitMeta): Promise<TryResult> => {
+      const t0 = performance.now();
+      const res = await postTry(attempt, meta);
+      reportMetric('try_rtt', performance.now() - t0);
+      setMe(res.me);
+      setStats(res.stats);
+      return { feedback: res.feedback, answer: res.me.answer };
+    },
+    []
+  );
 
   if (failure) {
     return (
-      <div className="tf-root flex flex-col items-center justify-center gap-3" style={{ height }}>
+      <div
+        className="tf-root flex flex-col items-center justify-center gap-3"
+        style={{ height }}
+      >
         <p className="text-sm opacity-80">{failure}</p>
         <button type="button" className="tf-btn" onClick={retry}>
           Try again
@@ -194,8 +320,13 @@ export const App = () => {
 
   if (!today || !me || !stats) {
     return (
-      <div className="tf-root flex flex-col items-center justify-center" style={{ height }}>
-        <p className="text-sm opacity-60 tf-breathe">Today’s flake is falling…</p>
+      <div
+        className="tf-root flex flex-col items-center justify-center"
+        style={{ height }}
+      >
+        <p className="text-sm opacity-60 tf-breathe">
+          Today’s flake is falling…
+        </p>
       </div>
     );
   }
@@ -224,8 +355,19 @@ export const App = () => {
       initialAnswer={me.answer}
       submit={submit}
       onAttemptChange={onAttemptChange}
-      footer={<ResultFooter me={me} stats={stats} onWhy={() => setShowWhy(true)} />}
-      overlay={showWhy && me.why ? <WhyPanel why={me.why} onClose={() => setShowWhy(false)} /> : undefined}
+      footer={
+        <ResultFooter
+          me={me}
+          stats={stats}
+          onWhy={() => setShowWhy(true)}
+          onShared={() => setMe({ ...me, shared: true })}
+        />
+      }
+      overlay={
+        showWhy && me.why ? (
+          <WhyPanel why={me.why} onClose={() => setShowWhy(false)} />
+        ) : undefined
+      }
     />
   );
 };

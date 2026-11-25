@@ -1,21 +1,43 @@
 import { context, reddit } from '@devvit/web/server';
 import { Hono } from 'hono';
 
-import type { ErrorResponse, TodayResponse, TryRequest, TryResponse } from '../../shared/api.ts';
-import { dayFor, puzzleTitle, shortLabel, todayUtc, weekdayName } from '../../shared/puzzle/calendar.ts';
+import type {
+  ErrorResponse,
+  FlairResponse,
+  ShareResponse,
+  TodayResponse,
+  TryRequest,
+  TryResponse,
+} from '../../shared/api.ts';
+import {
+  dayFor,
+  puzzleTitle,
+  shortLabel,
+  todayUtc,
+  weekdayName,
+} from '../../shared/puzzle/calendar.ts';
 import { explain } from '../../shared/puzzle/explain.ts';
 import { feedbackFor, isValidAttempt } from '../../shared/puzzle/feedback.ts';
 import { publicOf } from '../../shared/puzzle/rules.ts';
+import { shareText } from '../../shared/share.ts';
+import { applyDay, liveStreak, type StreakState } from '../../shared/streak.ts';
 import {
   MAX_TRIES,
+  claimShare,
+  decodeAttempt,
+  hasShared,
   myDay,
   postDate,
   rankOf,
   readPlay,
   readStats,
+  readStreak,
   recordTry,
+  releaseShare,
   rememberPost,
+  saveStreak,
 } from '../core/store.ts';
+import { ensureThread } from '../core/post.ts';
 
 export const api = new Hono();
 
@@ -24,11 +46,13 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 /** The day a post plays: stored at creation, else today (and remembered). */
 const resolveDate = async (): Promise<string> => {
   const { postId, postData } = context;
-  const fromData = postData && typeof postData.date === 'string' ? postData.date : undefined;
+  const fromData =
+    postData && typeof postData.date === 'string' ? postData.date : undefined;
   if (postId) {
     const stored = await postDate(postId);
     if (stored) return stored;
-    const date = fromData && DATE_PATTERN.test(fromData) ? fromData : todayUtc();
+    const date =
+      fromData && DATE_PATTERN.test(fromData) ? fromData : todayUtc();
     await rememberPost(postId, date);
     return date;
   }
@@ -36,6 +60,12 @@ const resolveDate = async (): Promise<string> => {
 };
 
 const error = (message: string): ErrorResponse => ({ type: 'error', message });
+
+const streakView = (state: StreakState, today: string) => ({
+  current: liveStreak(state, today),
+  best: state.best,
+  freezes: state.freezes,
+});
 
 const timer = () => {
   const t0 = Date.now();
@@ -47,7 +77,10 @@ const timer = () => {
       marks.push(`${label}=${now - last}ms`);
       last = now;
     },
-    log: (route: string): void => console.log(`[timing] ${route} total=${Date.now() - t0}ms ${marks.join(' ')}`),
+    log: (route: string): void =>
+      console.log(
+        `[timing] ${route} total=${Date.now() - t0}ms ${marks.join(' ')}`
+      ),
   };
 };
 
@@ -59,10 +92,12 @@ api.get('/today', async (c) => {
     const day = dayFor(date);
     t.mark('flake');
     const { userId } = context;
-    const [username, play, stats] = await Promise.all([
+    const [username, play, stats, streak, shared] = await Promise.all([
       userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
       userId ? readPlay(date, userId) : Promise.resolve(null),
       readStats(date),
+      userId ? readStreak(userId) : Promise.resolve(null),
+      userId ? hasShared(userId, date) : Promise.resolve(false),
     ]);
     t.mark('reads');
     const rank = userId && play?.done ? await rankOf(date, userId) : null;
@@ -76,7 +111,13 @@ api.get('/today', async (c) => {
       weekday: weekdayName(date),
       maxTries: MAX_TRIES,
       flake: publicOf(day.spec),
-      me: myDay(day.spec, play, { loggedIn: Boolean(userId), username: username ?? null, rank }),
+      me: myDay(day.spec, play, {
+        loggedIn: Boolean(userId),
+        username: username ?? null,
+        rank,
+        streak: streak ? streakView(streak, todayUtc()) : null,
+        shared,
+      }),
       stats,
     });
   } catch (err) {
@@ -121,14 +162,29 @@ api.post('/try', async (c) => {
           answer: done ? [...day.spec.seq] : null,
           why: done ? explain(day.spec) : null,
           rank: null,
+          streak: null,
+          shared: false,
         },
         stats: await readStats(date),
       });
     }
 
-    const recorded = await recordTry(day.spec, date, userId, attempt, elapsedMs);
+    const recorded = await recordTry(
+      day.spec,
+      date,
+      userId,
+      attempt,
+      elapsedMs
+    );
     t.mark('record');
-    if (!recorded.ok) return c.json(error('You already finished today’s flake.'), 409);
+    if (!recorded.ok)
+      return c.json(error('You already finished today’s flake.'), 409);
+    // A finished daily (played on its own day) extends the streak.
+    let streak = await readStreak(userId);
+    if (recorded.play.done && date === todayUtc()) {
+      streak = applyDay(streak, date).state;
+      await saveStreak(userId, streak);
+    }
     const [username, stats, rank] = await Promise.all([
       reddit.getCurrentUsername(),
       readStats(date),
@@ -139,7 +195,13 @@ api.post('/try', async (c) => {
     return c.json<TryResponse>({
       type: 'try',
       feedback: recorded.feedback,
-      me: myDay(day.spec, recorded.play, { loggedIn: true, username: username ?? null, rank }),
+      me: myDay(day.spec, recorded.play, {
+        loggedIn: true,
+        username: username ?? null,
+        rank,
+        streak: streakView(streak, todayUtc()),
+        shared: false,
+      }),
       stats,
     });
   } catch (err) {
@@ -155,13 +217,93 @@ api.get('/ping', (c) => c.json({ type: 'pong' }));
 api.post('/metric', async (c) => {
   try {
     const body: unknown = await c.req.json();
-    if (typeof body === 'object' && body !== null && 'name' in body && 'ms' in body) {
-      const name = typeof body.name === 'string' ? body.name.slice(0, 32) : 'unknown';
-      const ms = typeof body.ms === 'number' && Number.isFinite(body.ms) ? Math.round(body.ms) : -1;
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'name' in body &&
+      'ms' in body
+    ) {
+      const name =
+        typeof body.name === 'string' ? body.name.slice(0, 32) : 'unknown';
+      const ms =
+        typeof body.ms === 'number' && Number.isFinite(body.ms)
+          ? Math.round(body.ms)
+          : -1;
       console.log(`[client] ${name}=${ms}ms`);
     }
   } catch {
     // Metrics are best effort.
   }
   return c.json({ type: 'ok' });
+});
+
+/** Post the player's spoiler-free result as a reply to the pinned comment (explicit button). */
+api.post('/share', async (c) => {
+  const { userId, postId } = context;
+  if (!userId || !postId)
+    return c.json(error('Log in to share your result.'), 401);
+  const date = await resolveDate();
+  try {
+    const day = dayFor(date);
+    const play = await readPlay(date, userId);
+    if (!play?.done) return c.json(error('Finish today’s flake first.'), 400);
+    if (!(await claimShare(userId, date))) {
+      return c.json(error('You already shared today’s result.'), 409);
+    }
+    try {
+      const [username, streak, threadId] = await Promise.all([
+        reddit.getCurrentUsername(),
+        readStreak(userId),
+        ensureThread(postId),
+      ]);
+      const frosted = publicOf(day.spec).rings.flatMap((glyph, i) =>
+        glyph === null ? [i] : []
+      );
+      const text = shareText({
+        title: puzzleTitle(date),
+        attempts: play.tries.map(decodeAttempt),
+        answer: day.spec.seq,
+        frosted,
+        maxTries: MAX_TRIES,
+        streak: liveStreak(streak, todayUtc()),
+        username: username ?? 'someone',
+      });
+      await reddit.submitComment({ id: threadId, text, runAs: 'USER' });
+      return c.json<ShareResponse>({ type: 'shared' });
+    } catch (err) {
+      await releaseShare(userId, date);
+      throw err;
+    }
+  } catch (err) {
+    console.error('POST /api/share failed', err);
+    return c.json(error('Could not post your result. Try again.'), 500);
+  }
+});
+
+/** Opt-in user flair showing the streak (explicit button). */
+api.post('/flair', async (c) => {
+  const { userId, subredditName } = context;
+  if (!userId || !subredditName)
+    return c.json(error('Log in to wear your streak.'), 401);
+  try {
+    const [username, state] = await Promise.all([
+      reddit.getCurrentUsername(),
+      readStreak(userId),
+    ]);
+    const current = liveStreak(state, todayUtc());
+    if (!username || current < 1)
+      return c.json(error('Grow a flake first to start a streak.'), 400);
+    const text = current === 1 ? '❄ 1-day streak' : `❄ ${current}-day streak`;
+    await reddit.setUserFlair({
+      subredditName,
+      username,
+      text,
+      backgroundColor: '#14293a',
+      textColor: 'light',
+    });
+    return c.json<FlairResponse>({ type: 'flair', text });
+  } catch (err) {
+    console.error('POST /api/flair failed', err);
+    return c.json(error('Could not set your flair.'), 500);
+  }
 });

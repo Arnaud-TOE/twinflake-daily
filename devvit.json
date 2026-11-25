@@ -20,7 +20,8 @@
   "permissions": {
     "redis": true,
     "reddit": {
-      "enable": true
+      "enable": true,
+      "scope": "user"
     }
   },
   "menu": {

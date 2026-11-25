@@ -12,6 +12,8 @@
 
 import { redis } from '@devvit/web/server';
 
+import { EMPTY_STREAK, type StreakState } from '../../shared/streak.ts';
+
 import type { DayStats, MyDay } from '../../shared/api.ts';
 import { explain } from '../../shared/puzzle/explain.ts';
 import { feedbackFor, type TryFeedback } from '../../shared/puzzle/feedback.ts';
@@ -29,7 +31,12 @@ const KEYS = {
   play: (date: string) => `tf:play:${date}`,
   stats: (date: string) => `tf:stats:${date}`,
   rank: (date: string) => `tf:rank:${date}`,
+  user: (userId: string) => `tf:user:${userId}`,
+  /** postId -> id of the pinned "share your flake here" comment. */
+  thread: 'tf:thread',
 };
+
+const USER_TTL_SECONDS = 400 * 24 * 3600;
 
 type StoredPlay = {
   tries: string[];
@@ -37,7 +44,8 @@ type StoredPlay = {
   elapsedMs: number;
 };
 
-export const encodeAttempt = (attempt: readonly Air[]): string => attempt.join('');
+export const encodeAttempt = (attempt: readonly Air[]): string =>
+  attempt.join('');
 
 export const decodeAttempt = (text: string): Air[] =>
   [...text].map((char): Air => (char === '1' ? 1 : 0));
@@ -47,7 +55,10 @@ export const decodeAttempt = (text: string): Air[] =>
 export const postDate = async (postId: string): Promise<string | undefined> =>
   redis.hGet(KEYS.posts, postId);
 
-export const rememberPost = async (postId: string, date: string): Promise<void> => {
+export const rememberPost = async (
+  postId: string,
+  date: string
+): Promise<void> => {
   await redis.hSet(KEYS.posts, { [postId]: date });
 };
 
@@ -55,8 +66,9 @@ export const forgetPost = async (postId: string): Promise<void> => {
   await redis.hDel(KEYS.posts, [postId]);
 };
 
-export const officialPostId = async (date: string): Promise<string | undefined> =>
-  redis.hGet(KEYS.dayPost, date);
+export const officialPostId = async (
+  date: string
+): Promise<string | undefined> => redis.hGet(KEYS.dayPost, date);
 
 /** Returns true for exactly one caller per date (triggers may fire twice). */
 export const claimDayPost = async (date: string): Promise<boolean> =>
@@ -66,7 +78,10 @@ export const releaseDayPost = async (date: string): Promise<void> => {
   await redis.hDel(KEYS.dayPostLock, [date]);
 };
 
-export const setOfficialPost = async (date: string, postId: string): Promise<void> => {
+export const setOfficialPost = async (
+  date: string,
+  postId: string
+): Promise<void> => {
   await redis.hSet(KEYS.dayPost, { [date]: postId });
 };
 
@@ -84,8 +99,13 @@ const parsePlay = (raw: string | undefined): StoredPlay | null => {
       'done' in value &&
       typeof value.done === 'boolean'
     ) {
-      const tries = value.tries.filter((t: unknown): t is string => typeof t === 'string');
-      const elapsedMs = 'elapsedMs' in value && typeof value.elapsedMs === 'number' ? value.elapsedMs : 0;
+      const tries = value.tries.filter(
+        (t: unknown): t is string => typeof t === 'string'
+      );
+      const elapsedMs =
+        'elapsedMs' in value && typeof value.elapsedMs === 'number'
+          ? value.elapsedMs
+          : 0;
       return { tries, done: value.done, elapsedMs };
     }
   } catch {
@@ -94,12 +114,16 @@ const parsePlay = (raw: string | undefined): StoredPlay | null => {
   return null;
 };
 
-export const readPlay = async (date: string, userId: string): Promise<StoredPlay | null> =>
+export const readPlay = async (
+  date: string,
+  userId: string
+): Promise<StoredPlay | null> =>
   parsePlay(await redis.hGet(KEYS.play(date), userId));
 
 export const readStats = async (date: string): Promise<DayStats> => {
   const h = await redis.hGetAll(KEYS.stats(date));
-  const int = (v: string | undefined): number => (v ? Number.parseInt(v, 10) || 0 : 0);
+  const int = (v: string | undefined): number =>
+    v ? Number.parseInt(v, 10) || 0 : 0;
   return { players: int(h.players), twins: [int(h.t1), int(h.t2), int(h.t3)] };
 };
 
@@ -116,7 +140,13 @@ export const rankOf = async (
 export const myDay = (
   spec: FlakeSpec,
   play: StoredPlay | null,
-  options: { loggedIn: boolean; username: string | null; rank: MyDay['rank'] }
+  options: {
+    loggedIn: boolean;
+    username: string | null;
+    rank: MyDay['rank'];
+    streak?: MyDay['streak'];
+    shared?: boolean;
+  }
 ): MyDay => {
   const tries = (play?.tries ?? []).map((text) => {
     const attempt = decodeAttempt(text);
@@ -131,6 +161,8 @@ export const myDay = (
     answer: done ? [...spec.seq] : null,
     why: done ? explain(spec) : null,
     rank: options.rank,
+    streak: options.streak ?? null,
+    shared: options.shared ?? false,
   };
 };
 
@@ -146,7 +178,11 @@ export const recordTry = async (
   attempt: Air[],
   elapsedMs: number
 ): Promise<RecordedTry> => {
-  const play = (await readPlay(date, userId)) ?? { tries: [], done: false, elapsedMs: 0 };
+  const play = (await readPlay(date, userId)) ?? {
+    tries: [],
+    done: false,
+    elapsedMs: 0,
+  };
   if (play.done) return { ok: false, reason: 'done' };
   const feedback = feedbackFor(spec, attempt);
   play.tries.push(encodeAttempt(attempt));
@@ -177,7 +213,11 @@ export const recordTry = async (
 };
 
 /** Moderator testing tool: forget one player's play for a day. */
-export const resetPlay = async (spec: FlakeSpec, date: string, userId: string): Promise<void> => {
+export const resetPlay = async (
+  spec: FlakeSpec,
+  date: string,
+  userId: string
+): Promise<void> => {
   const play = await readPlay(date, userId);
   const undo: Array<Promise<unknown>> = [
     redis.hDel(KEYS.play(date), [userId]),
@@ -192,4 +232,67 @@ export const resetPlay = async (spec: FlakeSpec, date: string, userId: string): 
     }
   }
   await Promise.all(undo);
+};
+
+// ---------- Streaks ----------
+
+export const readStreak = async (userId: string): Promise<StreakState> => {
+  const h = await redis.hGetAll(KEYS.user(userId));
+  const int = (v: string | undefined): number =>
+    v ? Number.parseInt(v, 10) || 0 : 0;
+  if (!h.lastDate) return EMPTY_STREAK;
+  return {
+    lastDate: h.lastDate,
+    current: int(h.current),
+    best: int(h.best),
+    freezes: int(h.freezes),
+  };
+};
+
+export const saveStreak = async (
+  userId: string,
+  state: StreakState
+): Promise<void> => {
+  await Promise.all([
+    redis.hSet(KEYS.user(userId), {
+      lastDate: state.lastDate ?? '',
+      current: String(state.current),
+      best: String(state.best),
+      freezes: String(state.freezes),
+    }),
+    redis.expire(KEYS.user(userId), USER_TTL_SECONDS),
+  ]);
+};
+
+// ---------- Sharing ----------
+
+/** True once per player and day: guards against double comments. */
+export const claimShare = async (
+  userId: string,
+  date: string
+): Promise<boolean> =>
+  (await redis.hSetNX(KEYS.user(userId), `shared:${date}`, '1')) === 1;
+
+export const releaseShare = async (
+  userId: string,
+  date: string
+): Promise<void> => {
+  await redis.hDel(KEYS.user(userId), [`shared:${date}`]);
+};
+
+export const hasShared = async (
+  userId: string,
+  date: string
+): Promise<boolean> =>
+  (await redis.hGet(KEYS.user(userId), `shared:${date}`)) === '1';
+
+export const threadCommentId = async (
+  postId: string
+): Promise<string | undefined> => redis.hGet(KEYS.thread, postId);
+
+export const setThreadComment = async (
+  postId: string,
+  commentId: string
+): Promise<void> => {
+  await redis.hSet(KEYS.thread, { [postId]: commentId });
 };

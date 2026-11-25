@@ -25,6 +25,19 @@ export type MyDay = {
   why: string[] | null;
   /** Rank among today's twins, once done with a twin. */
   rank: { position: number; total: number } | null;
+  /** Daily streak (logged-in players only). */
+  streak: { current: number; best: number; freezes: number } | null;
+  /** Whether the player already shared today's result as a comment. */
+  shared: boolean;
+};
+
+export type ShareResponse = {
+  type: 'shared';
+};
+
+export type FlairResponse = {
+  type: 'flair';
+  text: string;
 };
 
 export type TodayResponse = {
