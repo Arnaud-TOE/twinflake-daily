@@ -185,10 +185,11 @@ api.post('/try', async (c) => {
       streak = applyDay(streak, date).state;
       await saveStreak(userId, streak);
     }
-    const [username, stats, rank] = await Promise.all([
+    const [username, stats, rank, shared] = await Promise.all([
       reddit.getCurrentUsername(),
       readStats(date),
       recorded.play.done ? rankOf(date, userId) : Promise.resolve(null),
+      hasShared(userId, date),
     ]);
     t.mark('reads');
     t.log('POST /try');
@@ -200,7 +201,7 @@ api.post('/try', async (c) => {
         username: username ?? null,
         rank,
         streak: streakView(streak, todayUtc()),
-        shared: false,
+        shared,
       }),
       stats,
     });
@@ -269,6 +270,7 @@ api.post('/share', async (c) => {
         username: username ?? 'someone',
       });
       await reddit.submitComment({ id: threadId, text, runAs: 'USER' });
+      console.log(`[share] ok ${date}`);
       return c.json<ShareResponse>({ type: 'shared' });
     } catch (err) {
       await releaseShare(userId, date);
@@ -301,6 +303,7 @@ api.post('/flair', async (c) => {
       backgroundColor: '#14293a',
       textColor: 'light',
     });
+    console.log(`[flair] ok ${current}`);
     return c.json<FlairResponse>({ type: 'flair', text });
   } catch (err) {
     console.error('POST /api/flair failed', err);

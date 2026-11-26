@@ -222,6 +222,8 @@ export const resetPlay = async (
   const undo: Array<Promise<unknown>> = [
     redis.hDel(KEYS.play(date), [userId]),
     redis.zRem(KEYS.rank(date), [userId]),
+    // Testing tool: allow sharing again after a replay.
+    redis.hDel(KEYS.user(userId), [`shared:${date}`]),
   ];
   if (play?.done) {
     // Keep the day's stats honest: remove this play from them too.
