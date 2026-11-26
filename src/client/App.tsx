@@ -347,8 +347,10 @@ export const App = () => {
   return (
     <Game
       flake={today.flake}
-      title={today.label}
-      subtitle={today.weekday}
+      title={today.number === null ? 'Twinflake' : `Twinflake #${today.number}`}
+      subtitle={
+        today.number === null ? `Preview · ${today.weekday}` : today.weekday
+      }
       maxTries={today.maxTries}
       height={height}
       initialTries={me.tries}

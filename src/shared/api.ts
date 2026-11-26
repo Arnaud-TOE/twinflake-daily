@@ -45,6 +45,8 @@ export type TodayResponse = {
   date: string;
   title: string;
   label: string;
+  /** Twinflake number, or null for preview days. */
+  number: number | null;
   weekday: string;
   maxTries: number;
   flake: PublicFlake;

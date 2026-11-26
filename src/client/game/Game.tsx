@@ -108,6 +108,12 @@ const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
   return `Try ${tryNumber}: ${parts.join(' · ')}`;
 };
 
+/** "Preview · Thursday" -> "Preview · Thu" on narrow boards. */
+const WEEKDAY = /\b(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day\b/g;
+
+const shortWeekdays = (text: string): string =>
+  text.replace(WEEKDAY, (_, day: string) => day.slice(0, 3));
+
 /**
  * Glyphs of a (possibly partial) flake. A ring's drawing also depends on the
  * ring before it; when that one is not decided yet (filling right to left):
@@ -122,7 +128,8 @@ const glyphsOf = (
   attempt.map((cur, i) => {
     if (cur === null) return 'rime';
     const prev = i === 0 ? 0 : attempt[i - 1];
-    if (prev === null || prev === undefined) return target[i] ?? glyphOf(cur, cur);
+    if (prev === null || prev === undefined)
+      return target[i] ?? glyphOf(cur, cur);
     return glyphOf(prev, cur);
   });
 
@@ -418,37 +425,12 @@ export const Game = ({
       ctx.restore();
     };
 
-    // Narrow boards (phones): one big flake. The clear rings are the same in
-    // both flakes, so today's flake is drawn once and your choices thaw its frost.
-    if (cssWidth < 520) {
-      const radius = Math.max(
-        24,
-        Math.min(canvasHeight / 2 - 6, cssWidth / 2 - 6)
-      );
-      drawFlake(ctx, {
-        rings: toRings(answer ? targetCells : mineCells),
-        slots: n,
-        cx: cssWidth / 2,
-        cy: canvasHeight / 2,
-        radius,
-        lastGrowth: eased,
-        growRing: bloom && !answer ? bloom.ring : -1,
-        ...(answer ? {} : { accentRings: decided }),
-        glow,
-        prism,
-        theme,
-      });
-      sparkles(cssWidth / 2, canvasHeight / 2, radius);
-      label('TODAY', 0, 8, 'left', theme.ice);
-      if (!answer && decided.size > 0)
-        label('● YOUR CHOICES', cssWidth, 8, 'right', theme.accent);
-      return;
-    }
-
-    // Wide boards: today's flake and yours, side by side.
+    // Today's flake and yours, side by side on every screen. With the top arm
+    // vertical, a flake spans only about 0.93 × its radius sideways (the arms
+    // lean at 30°), so each flake can grow beyond a quarter of the width.
     const radius = Math.max(
       20,
-      Math.min((canvasHeight - 14) / 2 - 4, cssWidth / 4 - 8)
+      Math.min((canvasHeight - 14) / 2 - 4, (cssWidth / 4 - 2) / 0.93)
     );
     const cy = (canvasHeight - 14) / 2;
     drawFlake(ctx, {
@@ -593,15 +575,18 @@ export const Game = ({
         className="flex items-center justify-between"
         style={{ height: 26 }}
       >
-        <div className="truncate flex items-baseline gap-2">
-          <span className="tf-display" style={{ fontSize: 22, lineHeight: 1 }}>
+        <div className="flex items-baseline gap-2 min-w-0">
+          <span
+            className="tf-display truncate"
+            style={{ fontSize: width < 360 ? 20 : 22, lineHeight: 1 }}
+          >
             {title}
           </span>
-          <span className="tf-muted text-[11px] font-semibold uppercase tracking-[0.1em]">
-            {subtitle}
+          <span className="tf-muted text-[11px] font-semibold uppercase tracking-[0.1em] shrink-0 whitespace-nowrap">
+            {width < 420 ? shortWeekdays(subtitle) : subtitle}
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <div
             className="flex gap-1"
             aria-label={`${Math.max(0, maxTries - tries.length)} tries left`}

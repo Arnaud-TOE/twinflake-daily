@@ -11,6 +11,7 @@ import type {
 } from '../../shared/api.ts';
 import {
   dayFor,
+  puzzleNumber,
   puzzleTitle,
   shortLabel,
   todayUtc,
@@ -108,6 +109,7 @@ api.get('/today', async (c) => {
       date,
       title: puzzleTitle(date),
       label: shortLabel(date),
+      number: puzzleNumber(date),
       weekday: weekdayName(date),
       maxTries: MAX_TRIES,
       flake: publicOf(day.spec),
