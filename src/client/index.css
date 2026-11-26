@@ -1,131 +1,254 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/figtree/index.css';
+@import '@fontsource/instrument-serif/latin-400.css';
+@import '@fontsource/instrument-serif/latin-400-italic.css';
 @source '../';
 
+/*
+ * "The Nakaya plate": bright crystals on a night sky, as in Nakaya's and
+ * Libbrecht's snow-crystal photographs. The card stays a window onto the
+ * night sky in both Reddit themes.
+ */
 :root {
-  color-scheme: light dark;
-  --tf-bg: #f4f7fa;
-  --tf-ink: #14293a;
-  --tf-btn: #ffffff;
-  --tf-btn-ink: #14293a;
-  --tf-btn-edge: rgba(20, 41, 58, 0.22);
-  --tf-primary: #14293a;
-  --tf-primary-ink: #f4f7fa;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --tf-bg: #0d1317;
-    --tf-ink: #eef7ff;
-    --tf-btn: #182229;
-    --tf-btn-ink: #eef7ff;
-    --tf-btn-edge: rgba(238, 247, 255, 0.18);
-    --tf-primary: #eef7ff;
-    --tf-primary-ink: #0d1317;
-  }
+  color-scheme: dark;
+  --tf-ink: #0b1222;
+  --tf-ink-2: #141a2e;
+  --tf-frost: #eaf2fb;
+  --tf-muted: #9aa8c4;
+  --tf-ice: #56b4e9;
+  --tf-amber: #e69f00;
+  --tf-glass: rgba(234, 242, 251, 0.06);
+  --tf-glass-strong: rgba(234, 242, 251, 0.1);
+  --tf-edge: rgba(234, 242, 251, 0.14);
+  --tf-rim: rgba(255, 255, 255, 0.22);
+  --tf-display: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --tf-ui: 'Figtree Variable', 'Segoe UI', system-ui, sans-serif;
+  /* Legacy names used by older components. */
+  --tf-bg: var(--tf-ink);
+  --tf-btn: var(--tf-glass-strong);
+  --tf-btn-ink: var(--tf-frost);
+  --tf-btn-edge: var(--tf-edge);
+  --tf-primary: var(--tf-frost);
+  --tf-primary-ink: var(--tf-ink);
 }
 
 html,
 body {
-  background: var(--tf-bg);
-  color: var(--tf-ink);
   margin: 0;
+  background: var(--tf-ink);
+  color: var(--tf-frost);
+  font-family: var(--tf-ui);
   /* Never trap the feed scroll (Devvit inline rule). */
   touch-action: pan-y;
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
 }
 
-.tf-root {
-  -webkit-touch-callout: none;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+/* ---------- The sky ---------- */
+
+.tf-sky {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 60% at 50% -10%, rgba(86, 180, 233, 0.16), transparent 70%),
+    radial-gradient(120% 90% at 50% 120%, rgba(10, 16, 32, 0.9), transparent 60%),
+    linear-gradient(180deg, #111a33 0%, var(--tf-ink) 55%, #070b16 100%);
 }
+
+/* A slow, faint aurora: ice-teal only, violet kept to a whisper. */
+.tf-sky::before {
+  content: '';
+  position: absolute;
+  inset: -20% -30% auto -30%;
+  height: 60%;
+  background:
+    radial-gradient(40% 50% at 30% 50%, rgba(86, 233, 200, 0.1), transparent 70%),
+    radial-gradient(35% 45% at 70% 40%, rgba(86, 180, 233, 0.12), transparent 70%),
+    radial-gradient(30% 40% at 55% 60%, rgba(140, 120, 233, 0.05), transparent 70%);
+  filter: blur(18px);
+  animation: tf-aurora 28s ease-in-out infinite alternate;
+}
+
+/* Film grain so the night never looks like flat vector art. */
+.tf-sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)' opacity='0.9'/></svg>");
+}
+
+@keyframes tf-aurora {
+  from {
+    transform: translateX(-6%) translateY(0) scale(1);
+  }
+  to {
+    transform: translateX(6%) translateY(4%) scale(1.08);
+  }
+}
+
+.tf-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---------- Layout and type ---------- */
+
+.tf-root {
+  position: relative;
+  z-index: 1;
+  -webkit-touch-callout: none;
+  font-family: var(--tf-ui);
+  font-feature-settings: 'tnum' 1;
+}
+
+.tf-display {
+  font-family: var(--tf-display);
+  font-weight: 400;
+  letter-spacing: 0.005em;
+}
+
+.tf-muted {
+  color: var(--tf-muted);
+}
+
+/* ---------- Frosted glass ---------- */
+
+.tf-glass {
+  background: linear-gradient(180deg, rgba(234, 242, 251, 0.08), rgba(234, 242, 251, 0.03));
+  border: 1px solid var(--tf-edge);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 var(--tf-rim),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 10px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* ---------- Buttons ---------- */
 
 .tf-btn {
   height: 48px;
   min-width: 56px;
-  padding: 0 14px;
-  border-radius: 12px;
-  border: 1px solid var(--tf-btn-edge);
-  background: var(--tf-btn);
-  color: var(--tf-btn-ink);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--tf-edge);
+  background: linear-gradient(180deg, rgba(234, 242, 251, 0.12), rgba(234, 242, 251, 0.04));
+  color: var(--tf-frost);
+  font-family: var(--tf-ui);
+  font-weight: 650;
+  font-size: 15px;
+  letter-spacing: 0.01em;
+  box-shadow:
+    inset 0 1px 0 var(--tf-rim),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   cursor: pointer;
-  transition: transform 80ms ease-out, opacity 120ms;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    transform 90ms ease-out,
+    background 160ms ease-out,
+    box-shadow 160ms ease-out,
+    opacity 160ms;
+}
+
+@media (hover: hover) {
+  .tf-btn:hover:not(:disabled) {
+    background: linear-gradient(180deg, rgba(234, 242, 251, 0.18), rgba(234, 242, 251, 0.06));
+  }
 }
 
 .tf-btn:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .tf-btn:disabled {
-  opacity: 0.4;
+  opacity: 0.38;
   cursor: default;
 }
 
 .tf-btn:focus-visible {
-  outline: 2px solid var(--tf-ink);
-  outline-offset: 2px;
+  outline: 2px solid var(--tf-ice);
+  outline-offset: 3px;
 }
 
 .tf-btn-primary {
-  background: var(--tf-primary);
-  color: var(--tf-primary-ink);
-  border-color: transparent;
+  background: linear-gradient(180deg, #ffffff, #d9e8f7);
+  color: var(--tf-ink);
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.25),
+    0 0 24px rgba(86, 180, 233, 0.45),
+    0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+@media (hover: hover) {
+  .tf-btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, #ffffff, #e6f1fb);
+  }
 }
 
 .tf-btn-quiet {
   min-width: 64px;
-  font-weight: 500;
-  opacity: 0.9;
+  font-weight: 550;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
-@keyframes tf-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tf-ink) 45%, transparent);
-  }
-  50% {
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--tf-ink) 0%, transparent);
-  }
+.tf-icon-btn,
+.tf-help-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--tf-edge);
+  background: var(--tf-glass);
+  color: var(--tf-frost);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: inset 0 1px 0 var(--tf-rim);
 }
 
-.tf-pulse {
-  animation: tf-pulse 1.4s ease-in-out infinite;
+.tf-icon-btn:focus-visible,
+.tf-help-btn:focus-visible {
+  outline: 2px solid var(--tf-ice);
+  outline-offset: 2px;
 }
 
-@keyframes tf-breathe {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 0.8;
-  }
-}
-
-.tf-breathe {
-  animation: tf-breathe 2.4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tf-pulse,
-  .tf-breathe {
-    animation: none;
-  }
-  .tf-pulse {
-    outline: 2px solid var(--tf-ink);
-  }
-}
+/* ---------- Ring strips ---------- */
 
 .tf-cell {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 7px;
+  color: var(--tf-frost);
+  transition:
+    transform 140ms ease-out,
+    background 160ms ease-out;
 }
 
 .tf-cell-frost {
-  background: color-mix(in srgb, var(--tf-ink) 9%, transparent);
+  background: rgba(170, 195, 220, 0.1);
+}
+
+.tf-cell-mine {
+  color: var(--tf-ice);
 }
 
 .tf-cell-pick {
@@ -133,36 +256,42 @@ body {
 }
 
 .tf-cell-active {
-  outline: 2px solid var(--tf-ink);
+  outline: 2px solid var(--tf-ice);
   outline-offset: 1px;
+  box-shadow: 0 0 14px rgba(86, 180, 233, 0.55);
 }
+
+.tf-cell-pop {
+  animation: tf-pop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+
+@keyframes tf-pop {
+  0% {
+    transform: scale(0.6);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.tf-band-label {
+  color: var(--tf-muted);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Overlays ---------- */
 
 .tf-overlay {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--tf-bg) 94%, transparent);
-  backdrop-filter: blur(2px);
-  padding: 14px 16px;
+  z-index: 5;
+  background: rgba(11, 18, 34, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 16px 18px;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.tf-help-btn {
-  width: 26px;
-  height: 26px;
-  border-radius: 999px;
-  border: 1.5px solid var(--tf-btn-edge);
-  background: var(--tf-btn);
-  color: var(--tf-btn-ink);
-  font-weight: 700;
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.tf-help-btn:focus-visible {
-  outline: 2px solid var(--tf-ink);
-  outline-offset: 2px;
 }
 
 .tf-help-table {
@@ -173,12 +302,90 @@ body {
 .tf-help-table th {
   text-align: left;
   font-weight: 500;
-  opacity: 0.7;
+  color: var(--tf-muted);
   font-size: 12px;
   padding: 2px 6px;
 }
 
 .tf-help-table td {
-  padding: 3px 6px;
-  border-top: 1px solid var(--tf-btn-edge);
+  padding: 4px 6px;
+  border-top: 1px solid var(--tf-edge);
+}
+
+/* ---------- Celebration ---------- */
+
+.tf-twin-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  text-align: center;
+  pointer-events: none;
+  font-family: var(--tf-display);
+  font-style: italic;
+  color: #ffffff;
+  text-shadow:
+    0 0 18px rgba(86, 180, 233, 0.9),
+    0 0 42px rgba(86, 180, 233, 0.55);
+  animation: tf-twin-in 520ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes tf-twin-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+    letter-spacing: 0.12em;
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    letter-spacing: 0.01em;
+  }
+}
+
+/* ---------- Ambient motion ---------- */
+
+@keyframes tf-pulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 1px 0 var(--tf-rim),
+      0 0 0 0 rgba(86, 180, 233, 0.55);
+  }
+  50% {
+    box-shadow:
+      inset 0 1px 0 var(--tf-rim),
+      0 0 0 7px rgba(86, 180, 233, 0);
+  }
+}
+
+.tf-pulse {
+  animation: tf-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes tf-breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tf-breathe {
+  animation: tf-breathe 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tf-sky::before,
+  .tf-pulse,
+  .tf-breathe,
+  .tf-cell-pop,
+  .tf-twin-mark {
+    animation: none;
+  }
+  .tf-pulse {
+    outline: 2px solid var(--tf-ice);
+  }
 }

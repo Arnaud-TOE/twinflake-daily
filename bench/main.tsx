@@ -4,6 +4,7 @@ import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { Game, type TryResult } from '../src/client/game/Game.tsx';
+import { Sky } from '../src/client/game/Sky.tsx';
 import { feedbackFor } from '../src/shared/puzzle/feedback.ts';
 import { addDays, generateDay } from '../src/shared/puzzle/generate.ts';
 import { toSeq, type Air } from '../src/shared/puzzle/model.ts';
@@ -35,7 +36,7 @@ const Bench = () => {
   };
 
   return (
-    <div style={{ padding: 16, fontFamily: 'system-ui', display: 'grid', gap: 12 }}>
+    <div style={{ padding: 16, fontFamily: 'system-ui', display: 'grid', gap: 12, position: 'relative', zIndex: 1 }}>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <button onClick={() => setDate(addDays(date, -1))}>◀</button>
         <strong>
@@ -90,6 +91,7 @@ const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
+      <Sky />
       <Bench />
     </StrictMode>
   );

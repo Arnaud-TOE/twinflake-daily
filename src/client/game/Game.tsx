@@ -19,12 +19,19 @@ import {
 import { clueText } from '../../shared/puzzle/rules.ts';
 import type { PublicFlake } from '../../shared/puzzle/types.ts';
 import {
-  DAY_THEME,
   NIGHT_THEME,
   drawFlake,
   prepareCanvas,
   type FlakeRing,
 } from '../render/flake.ts';
+import {
+  isMuted,
+  playMiss,
+  playRing,
+  playTwin,
+  setMuted,
+  unlockAudio,
+} from '../audio/sound.ts';
 import { GlyphIcon } from './GlyphIcon.tsx';
 import { HelpPanel } from './HelpPanel.tsx';
 import { GLYPH_LABEL } from './glyphLabels.ts';
@@ -67,6 +74,7 @@ export type GameProps = {
 
 const BAND_NAMES = ['A', 'B', 'C', 'D'];
 const BLOOM_MS = 260;
+const CELEBRATE_MS = 1800;
 
 type Cell = Glyph | 'rime' | 'empty';
 
@@ -82,18 +90,6 @@ const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
     return () => observer.disconnect();
   }, []);
   return [ref, width];
-};
-
-const useDarkMode = (): boolean => {
-  const query = '(prefers-color-scheme: dark)';
-  const [dark, setDark] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const media = window.matchMedia(query);
-    const onChange = (): void => setDark(media.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
-  return dark;
 };
 
 const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
@@ -142,7 +138,6 @@ export const Game = ({
   const [rootRef, width] = useWidth();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const firstTapAt = useRef<number | null>(null);
-  const dark = useDarkMode();
   const n = flake.n;
 
   /** Rings under frost: the only decisions the player makes. */
@@ -175,6 +170,9 @@ export const Game = ({
   /** True after tapping a frosted ring to change it while the flake is complete. */
   const [editing, setEditing] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
+  const [muted, setMutedState] = useState(isMuted);
+  /** Start time of the Twin! celebration. */
+  const [celebrate, setCelebrate] = useState<number | null>(null);
   const [now, setNow] = useState(0);
 
   const lastTry = tries[tries.length - 1];
@@ -207,6 +205,8 @@ export const Game = ({
       const next = choices.map((c, j) => (j === k ? air : c));
       setChoices(next);
       setEditing(false);
+      unlockAudio();
+      playRing(hidden[k] ?? 0, air === 1);
       setBloom({ ring: hidden[k] ?? 0, at: performance.now() });
       const after = next.findIndex((c, j) => j > k && c === null);
       const anyEmpty = next.findIndex((c) => c === null);
@@ -238,6 +238,7 @@ export const Game = ({
   const submitTry = useCallback(async () => {
     if (over || busy || !full || !changedSinceTry) return;
     const full_attempt = attempt.map((a): Air => a ?? 0);
+    unlockAudio();
     setBusy(true);
     setFailed(false);
     try {
@@ -255,6 +256,12 @@ export const Game = ({
       ];
       setTries(nextTries);
       if (result.answer) setAnswer(result.answer);
+      if (result.feedback.twin) {
+        playTwin();
+        setCelebrate(performance.now());
+      } else {
+        playMiss();
+      }
       onTry?.(result, nextTries);
     } catch (err) {
       console.error('Try failed', err);
@@ -278,29 +285,43 @@ export const Game = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [choose, undo, submitTry]);
 
-  // Bloom animation clock.
+  // Animation clock for the ring bloom and the Twin! celebration.
   useEffect(() => {
-    if (!bloom) return;
+    if (!bloom && celebrate === null) return;
     let frame = 0;
     const tick = (t: number): void => {
       setNow(t);
-      if (t - bloom.at < BLOOM_MS) frame = requestAnimationFrame(tick);
+      const blooming = bloom !== null && t - bloom.at < BLOOM_MS;
+      const celebrating = celebrate !== null && t - celebrate < CELEBRATE_MS;
+      if (blooming || celebrating) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [bloom]);
+  }, [bloom, celebrate]);
 
   // ---------- Layout ----------
   const padding = 12;
   const labelWidth = width < 340 ? 36 : 46;
+  const panelPad = 8;
   const cell = Math.max(
     14,
-    Math.min(30, Math.floor((width - padding * 2 - labelWidth) / n) - 2)
+    Math.min(
+      30,
+      Math.floor((width - padding * 2 - panelPad * 2 - labelWidth) / n) - 2
+    )
   );
   // One line per weather-log clue (at least one line for the hint).
   const infoLines = hint ? 1 : Math.max(1, flake.clues.length);
   const fixed =
-    16 + 22 + 12 + 2 * (cell + 6) + 18 * infoLines + 18 + 48 + 7 * 4;
+    16 +
+    26 +
+    12 +
+    2 * (cell + 6) +
+    panelPad * 2 +
+    18 * infoLines +
+    18 +
+    48 +
+    7 * 4;
   const canvasHeight = Math.max(64, Math.min(440, height - fixed));
 
   const answerGlyphs = answer ? glyphsOf(answer, flake.rings) : null;
@@ -333,7 +354,40 @@ export const Game = ({
     const cssWidth = width - padding * 2;
     const ctx = prepareCanvas(canvas, cssWidth, canvasHeight);
     if (!ctx) return;
-    const theme = dark ? NIGHT_THEME : DAY_THEME;
+    const theme = NIGHT_THEME;
+    const p =
+      celebrate === null ? 1 : Math.min(1, (now - celebrate) / CELEBRATE_MS);
+    const celebrating = celebrate !== null && p < 1;
+    const glow = celebrating
+      ? Math.sin(Math.PI * Math.min(1, p * 1.25))
+      : won
+        ? 0.25
+        : 0;
+    const prism = celebrating && p < 0.7 ? p / 0.7 : 0;
+    /** Crystals burst along the six axes, then drift down like snow. */
+    const sparkles = (cx: number, cy: number, radius: number): void => {
+      if (!celebrating) return;
+      ctx.save();
+      for (let k = 0; k < 42; k += 1) {
+        const arm = k % 6;
+        const lane = Math.floor(k / 6);
+        const angle = -Math.PI / 2 + (arm * Math.PI) / 3 + (lane - 3) * 0.07;
+        const reach = radius * (0.35 + p * (0.9 + lane * 0.06));
+        const x = cx + Math.cos(angle) * reach;
+        const y = cy + Math.sin(angle) * reach + p * p * 46;
+        const size = 2.8 * (1 - p) + 0.6;
+        ctx.globalAlpha = Math.max(0, 1 - p);
+        ctx.strokeStyle = lane % 2 === 0 ? '#ffffff' : theme.accent;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x - size, y);
+        ctx.lineTo(x + size, y);
+        ctx.moveTo(x, y - size);
+        ctx.lineTo(x, y + size);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
     const growth = bloom
       ? Math.min(1, Math.max(0.05, (now - bloom.at) / BLOOM_MS))
       : 1;
@@ -351,7 +405,7 @@ export const Game = ({
       ctx.save();
       ctx.fillStyle = color;
       ctx.globalAlpha = 0.75;
-      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.font = '650 10px "Figtree Variable", system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.textAlign = align;
       ctx.fillText(text, x, y);
@@ -374,8 +428,11 @@ export const Game = ({
         lastGrowth: eased,
         growRing: bloom && !answer ? bloom.ring : -1,
         ...(answer ? {} : { accentRings: decided }),
+        glow,
+        prism,
         theme,
       });
+      sparkles(cssWidth / 2, canvasHeight / 2, radius);
       label('TODAY', 0, 8, 'left', theme.ice);
       if (!answer && decided.size > 0)
         label('● YOUR CHOICES', cssWidth, 8, 'right', theme.accent);
@@ -394,6 +451,8 @@ export const Game = ({
       cx: cssWidth / 4,
       cy,
       radius,
+      glow,
+      prism,
       theme,
     });
     drawFlake(ctx, {
@@ -405,8 +464,11 @@ export const Game = ({
       lastGrowth: eased,
       growRing: bloom ? bloom.ring : -1,
       ...(answer ? {} : { accentRings: decided }),
+      glow,
+      prism,
       theme,
     });
+    sparkles((cssWidth * 3) / 4, cy, radius);
     label('TODAY', cssWidth / 4, canvasHeight - 6, 'center', theme.ice);
     label('YOURS', (cssWidth * 3) / 4, canvasHeight - 6, 'center', theme.ice);
   });
@@ -424,11 +486,12 @@ export const Game = ({
       aria-label={aria}
     >
       <span
-        className="uppercase opacity-60 shrink-0"
+        className="uppercase tf-muted shrink-0"
         style={{
           width: labelWidth,
-          fontSize: labelWidth < 46 ? 9 : 11,
-          letterSpacing: '0.06em',
+          fontSize: labelWidth < 46 ? 9 : 10.5,
+          fontWeight: 650,
+          letterSpacing: '0.08em',
         }}
       >
         {label}
@@ -438,9 +501,12 @@ export const Game = ({
           const wasFrost = flake.rings[i] === null;
           const selectable = options.mine && wasFrost && !over;
           const active = options.mine && i === activeRing;
+          const decidedHere = options.mine && wasFrost && c !== 'rime';
           const classes = [
             'tf-cell',
             wasFrost && (answer || options.mine) ? 'tf-cell-frost' : '',
+            decidedHere && !answer ? 'tf-cell-mine' : '',
+            decidedHere && bloom?.ring === i ? 'tf-cell-pop' : '',
             active ? 'tf-cell-active' : '',
             selectable ? 'tf-cell-pick' : '',
           ].join(' ');
@@ -452,7 +518,7 @@ export const Game = ({
                 : GLYPH_LABEL[c];
           return (
             <span
-              key={i}
+              key={`${i}-${c}`}
               className={classes}
               style={{ width: cell, height: cell }}
               title={titleText}
@@ -503,6 +569,14 @@ export const Game = ({
       ? 'Change a ring'
       : 'Grow ❄';
 
+  const celebrating = celebrate !== null && now - celebrate < CELEBRATE_MS;
+  const toggleMute = (): void => {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+    if (!next) unlockAudio();
+  };
+
   return (
     <div
       ref={rootRef}
@@ -510,12 +584,16 @@ export const Game = ({
       style={{ height, padding: `8px ${padding}px`, gap: 4 }}
     >
       <header
-        className="flex items-baseline justify-between"
-        style={{ height: 22 }}
+        className="flex items-center justify-between"
+        style={{ height: 26 }}
       >
-        <div className="truncate">
-          <span className="font-semibold tracking-wide">{title}</span>
-          <span className="opacity-60 ml-2 text-sm">{subtitle}</span>
+        <div className="truncate flex items-baseline gap-2">
+          <span className="tf-display" style={{ fontSize: 22, lineHeight: 1 }}>
+            {title}
+          </span>
+          <span className="tf-muted text-[11px] font-semibold uppercase tracking-[0.1em]">
+            {subtitle}
+          </span>
         </div>
         <div className="flex items-center gap-2">
           <div
@@ -523,22 +601,52 @@ export const Game = ({
             aria-label={`${Math.max(0, maxTries - tries.length)} tries left`}
           >
             {Array.from({ length: maxTries }, (_, k) => (
-              <span
+              <svg
                 key={k}
-                className="inline-block rounded-full"
-                style={{
-                  width: 8,
-                  height: 8,
-                  background: k < tries.length ? 'currentColor' : 'transparent',
-                  border: '1.5px solid currentColor',
-                  opacity: 0.7,
-                }}
-              />
+                width="11"
+                height="12"
+                viewBox="0 0 11 12"
+                aria-hidden="true"
+              >
+                <path
+                  d="M5.5 0.8 L10 3.4 V8.6 L5.5 11.2 L1 8.6 V3.4 Z"
+                  fill={k < tries.length ? 'var(--tf-frost)' : 'none'}
+                  stroke="var(--tf-frost)"
+                  strokeOpacity="0.7"
+                  strokeWidth="1.2"
+                />
+              </svg>
             ))}
           </div>
           <button
             type="button"
-            className="tf-help-btn"
+            className="tf-icon-btn"
+            onClick={toggleMute}
+            aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
+            title={muted ? 'Sound off' : 'Sound on'}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 9h4l5-4v14l-5-4H4z" />
+              {muted ? (
+                <path d="M17 9l5 6M22 9l-5 6" />
+              ) : (
+                <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />
+              )}
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="tf-icon-btn"
             onClick={() => setShowHelp(true)}
             aria-label="How to play"
             title="How to play"
@@ -551,37 +659,47 @@ export const Game = ({
       <canvas
         ref={canvasRef}
         className={busy ? 'tf-breathe' : undefined}
-        aria-label="Today's flake on the left, yours on the right"
+        aria-label="Today's flake and your flake"
       />
 
       <div
-        className="flex items-center text-[11px] opacity-80"
-        style={{ height: 12, paddingLeft: labelWidth }}
+        className="tf-glass flex flex-col"
+        style={{ padding: `${panelPad - 2}px ${panelPad}px` }}
       >
-        <div className="relative" style={{ width: (cell + 2) * n, height: 12 }}>
-          {!answer &&
-            flake.bands.map((band, b) => (
-              <span
-                key={b}
-                className="absolute text-center whitespace-nowrap"
-                style={{
-                  // A label may spill half a cell into the clear ring beside its band.
-                  left: band.from * (cell + 2) - (cell + 2) / 2,
-                  width: (band.to - band.from + 2) * (cell + 2) - 2,
-                }}
-              >
-                {bandLabel(b, band.count)}
-              </span>
-            ))}
+        <div
+          className="flex items-center text-[11px]"
+          style={{ height: 12, paddingLeft: labelWidth }}
+        >
+          <div
+            className="relative"
+            style={{ width: (cell + 2) * n, height: 12 }}
+          >
+            {!answer &&
+              flake.bands.map((band, b) => (
+                <span
+                  key={b}
+                  className="tf-band-label absolute text-center whitespace-nowrap"
+                  style={{
+                    // A label may spill half a cell into the clear ring beside its band.
+                    left: band.from * (cell + 2) - (cell + 2) / 2,
+                    width: (band.to - band.from + 2) * (cell + 2) - 2,
+                  }}
+                >
+                  {bandLabel(b, band.count)}
+                </span>
+              ))}
+          </div>
         </div>
+        {stripRow('Today', targetCells, "Today's flake, ring by ring", {
+          mine: false,
+        })}
+        {stripRow('Yours', mineCells, 'Your flake, ring by ring', {
+          mine: true,
+        })}
       </div>
-      {stripRow('Today', targetCells, "Today's flake, ring by ring", {
-        mine: false,
-      })}
-      {stripRow('Yours', mineCells, 'Your flake, ring by ring', { mine: true })}
 
       <div
-        className={`text-[12px]${hint ? ' font-medium' : ' opacity-80'}`}
+        className={`text-[12.5px]${hint ? ' font-semibold' : ' tf-muted'}`}
         style={{ height: 18 * infoLines }}
         aria-label="Weather log"
       >
@@ -593,7 +711,7 @@ export const Game = ({
       </div>
 
       <div
-        className="text-[12px] font-medium truncate"
+        className="text-[12.5px] font-semibold truncate"
         style={{ height: 18 }}
         aria-live="polite"
       >
@@ -610,8 +728,22 @@ export const Game = ({
             onClick={undo}
             disabled={over || busy || choices.every((c) => c === null)}
             aria-label="Undo last choice"
+            title="Undo"
           >
-            Undo
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 14L4 9l5-5" />
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+            </svg>
           </button>
           {full && !over && !editing ? (
             <button
@@ -631,6 +763,18 @@ export const Game = ({
                 disabled={over || busy}
                 aria-label={`Ring ${(activeRing ?? 0) + 1}: dry`}
               >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" />
+                </svg>
                 Dry
               </button>
               <button
@@ -640,10 +784,38 @@ export const Game = ({
                 disabled={over || busy}
                 aria-label={`Ring ${(activeRing ?? 0) + 1}: humid`}
               >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 21V3" />
+                  <path d="M12 9l-5-4M12 9l5-4M12 15l-5-4M12 15l5-4" />
+                </svg>
                 Humid
               </button>
             </>
           )}
+        </div>
+      )}
+
+      {celebrating && (
+        <div
+          className="tf-twin-mark"
+          style={{
+            top: 38 + canvasHeight / 2 - 34,
+            fontSize: 60,
+            lineHeight: '68px',
+          }}
+          aria-hidden="true"
+        >
+          Twin!
         </div>
       )}
 
