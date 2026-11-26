@@ -35,13 +35,15 @@ export const clueText = (clue: Clue): string => {
   const v = clue.value;
   switch (clue.kind) {
     case 'humidTotal':
-      return `${v} humid ring${v === 1 ? '' : 's'} in all`;
+      return `${v} humid ring${v === 1 ? '' : 's'} in the whole flake`;
     case 'humidSpells':
-      return `${v} humid spell${v === 1 ? '' : 's'}`;
+      return v === 1
+        ? 'Humid air came in 1 single spell'
+        : `Humid air came in ${v} separate spells`;
     case 'longestHumid':
-      return `Longest humid spell: ${v}`;
+      return `Longest humid spell: ${v} ring${v === 1 ? '' : 's'} in a row`;
     case 'longestDry':
-      return `Longest dry spell: ${v}`;
+      return `Longest dry spell: ${v} ring${v === 1 ? '' : 's'} in a row`;
   }
 };
 
@@ -59,13 +61,11 @@ export const publicOf = (spec: FlakeSpec): PublicFlake => {
   return {
     n: spec.n,
     rings: glyphs.map((glyph, i) => (((hidden >> i) & 1) === 1 ? null : glyph)),
-    bands: spec.bands.map(
-      (band): PublicBand => ({
-        from: band.from,
-        to: band.to,
-        count: band.showCount ? popcount(mask & bandMask(band)) : null,
-      })
-    ),
+    bands: spec.bands.map((band): PublicBand => ({
+      from: band.from,
+      to: band.to,
+      count: band.showCount ? popcount(mask & bandMask(band)) : null,
+    })),
     clues: spec.clues.map((clue) => ({ ...clue })),
   };
 };
@@ -124,7 +124,10 @@ export const freePositions = (c: Constraints): number[] => {
 };
 
 /** Spread the bits of `assignment` onto the given ring positions. */
-export const spread = (assignment: number, positions: readonly number[]): number => {
+export const spread = (
+  assignment: number,
+  positions: readonly number[]
+): number => {
   let mask = 0;
   positions.forEach((pos, k) => {
     if (((assignment >> k) & 1) === 1) mask |= 1 << pos;
@@ -133,7 +136,10 @@ export const spread = (assignment: number, positions: readonly number[]): number
 };
 
 /** Every full sequence consistent with the constraints (optionally capped). */
-export const solutions = (c: Constraints, limit = Number.POSITIVE_INFINITY): number[] => {
+export const solutions = (
+  c: Constraints,
+  limit = Number.POSITIVE_INFINITY
+): number[] => {
   const free = freePositions(c);
   const found: number[] = [];
   const total = 1 << free.length;

@@ -11,8 +11,24 @@ import {
   mulberry32,
   weekdayOf,
 } from './generate.ts';
-import { GLYPHS, GLYPH_AIRS, glyphOf, glyphsOf, longestRun, runsOf, toMask, toSeq, type Air } from './model.ts';
-import { clueText, constraintsOf, evalClue, publicOf, solutions } from './rules.ts';
+import {
+  GLYPHS,
+  GLYPH_AIRS,
+  glyphOf,
+  glyphsOf,
+  longestRun,
+  runsOf,
+  toMask,
+  toSeq,
+  type Air,
+} from './model.ts';
+import {
+  clueText,
+  constraintsOf,
+  evalClue,
+  publicOf,
+  solutions,
+} from './rules.ts';
 import { solve } from './solver.ts';
 import type { FlakeSpec } from './types.ts';
 import { validateFlake } from './validate.ts';
@@ -73,7 +89,10 @@ describe('model', () => {
 describe('rules', () => {
   it('hides rime rings and shows the band count', () => {
     const flake = publicOf(MONDAY);
-    assert.deepEqual(flake.rings.map((glyph) => glyph === null), [false, false, true, true, true, false, false, false]);
+    assert.deepEqual(
+      flake.rings.map((glyph) => glyph === null),
+      [false, false, true, true, true, false, false, false]
+    );
     assert.deepEqual(flake.bands, [{ from: 2, to: 4, count: 2 }]);
   });
 
@@ -105,8 +124,18 @@ describe('rules', () => {
     assert.equal(evalClue('humidSpells', mask, 8), 2);
     assert.equal(evalClue('longestHumid', mask, 8), 3);
     assert.equal(evalClue('longestDry', mask, 8), 2);
-    assert.equal(clueText({ kind: 'humidSpells', value: 2 }), '2 humid spells');
-    assert.equal(clueText({ kind: 'humidTotal', value: 1 }), '1 humid ring in all');
+    assert.equal(
+      clueText({ kind: 'humidSpells', value: 2 }),
+      'Humid air came in 2 separate spells'
+    );
+    assert.equal(
+      clueText({ kind: 'longestDry', value: 1 }),
+      'Longest dry spell: 1 ring in a row'
+    );
+    assert.equal(
+      clueText({ kind: 'humidTotal', value: 1 }),
+      '1 humid ring in the whole flake'
+    );
   });
 });
 
@@ -135,13 +164,18 @@ describe('solver', () => {
       clues: [],
     };
     assert.equal(solutions(constraintsOf(publicOf(base))).length, 2);
-    const spec: FlakeSpec = { ...base, clues: [{ kind: 'longestHumid', value: 3 }] };
+    const spec: FlakeSpec = {
+      ...base,
+      clues: [{ kind: 'longestHumid', value: 3 }],
+    };
     const result = solve(publicOf(spec));
     assert.equal(result.solved, true);
     assert.equal(result.mask, toMask(base.seq));
     assert.equal(result.tierMax, 3);
     // Here the clue alone settles the band, so the band count is redundant (V3).
-    assert.deepEqual(validateFlake(spec, 2).failures, ['V3: band 0 count is not needed']);
+    assert.deepEqual(validateFlake(spec, 2).failures, [
+      'V3: band 0 count is not needed',
+    ]);
   });
 });
 
@@ -160,12 +194,18 @@ describe('validator', () => {
   });
 
   it('rejects an unnecessary clue (V3)', () => {
-    const spec: FlakeSpec = { ...MONDAY, clues: [{ kind: 'humidTotal', value: 4 }] };
+    const spec: FlakeSpec = {
+      ...MONDAY,
+      clues: [{ kind: 'humidTotal', value: 4 }],
+    };
     assert.ok(validateFlake(spec, 2).failures.some((f) => f.startsWith('V3')));
   });
 
   it('rejects a band over the tip (no leak)', () => {
-    const spec: FlakeSpec = { ...MONDAY, bands: [{ from: 5, to: 7, showCount: true }] };
+    const spec: FlakeSpec = {
+      ...MONDAY,
+      bands: [{ from: 5, to: 7, showCount: true }],
+    };
     assert.ok(validateFlake(spec, 1).failures.some((f) => f.includes('tip')));
   });
 });
@@ -199,7 +239,10 @@ describe('generator', () => {
     const a = mulberry32(hashString('twinflake:2026-12-01'));
     const b = mulberry32(hashString('twinflake:2026-12-01'));
     assert.equal(a(), b());
-    assert.deepEqual(generateDay('2026-12-02').spec, generateDay('2026-12-02').spec);
+    assert.deepEqual(
+      generateDay('2026-12-02').spec,
+      generateDay('2026-12-02').spec
+    );
   });
 
   it('knows weekdays and adds days in UTC', () => {
@@ -212,10 +255,18 @@ describe('generator', () => {
     const days = generateSeries('2026-11-30', 14);
     for (const day of days) {
       const plan = DAY_PLANS[day.weekday];
-      assert.equal(day.validation.ok, true, `${day.date}: ${day.validation.failures.join('; ')}`);
-      assert.ok(day.spec.n >= plan.rings[0] && day.spec.n <= plan.rings[1], `${day.date} rings`);
+      assert.equal(
+        day.validation.ok,
+        true,
+        `${day.date}: ${day.validation.failures.join('; ')}`
+      );
       assert.ok(
-        day.spec.clues.length >= plan.clues[0] && day.spec.clues.length <= plan.clues[1],
+        day.spec.n >= plan.rings[0] && day.spec.n <= plan.rings[1],
+        `${day.date} rings`
+      );
+      assert.ok(
+        day.spec.clues.length >= plan.clues[0] &&
+          day.spec.clues.length <= plan.clues[1],
         `${day.date} clues`
       );
       // Re-validate from scratch: the stored spec must stand on its own.

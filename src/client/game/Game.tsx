@@ -297,7 +297,10 @@ export const Game = ({
     14,
     Math.min(30, Math.floor((width - padding * 2 - labelWidth) / n) - 2)
   );
-  const fixed = 16 + 22 + 12 + 2 * (cell + 6) + 18 + 18 + 48 + 7 * 4;
+  // One line per weather-log clue (at least one line for the hint).
+  const infoLines = hint ? 1 : Math.max(1, flake.clues.length);
+  const fixed =
+    16 + 22 + 12 + 2 * (cell + 6) + 18 * infoLines + 18 + 48 + 7 * 4;
   const canvasHeight = Math.max(64, Math.min(440, height - fixed));
 
   const answerGlyphs = answer ? glyphsOf(answer, flake.rings) : null;
@@ -485,11 +488,13 @@ export const Game = ({
     lastTry && !over && !changedSinceTry && !editing
       ? ' Tap a frosted ring to change it.'
       : '';
-  const infoLine = hint
-    ? hint.text
+  const logLines = hint
+    ? [hint.text]
     : flake.clues.length > 0
-      ? `☁ ${flake.clues.map(clueText).join(' · ')}`
-      : 'Clear rings are filled in for you. The ring after the frost gives it away.';
+      ? flake.clues.map((clue) => `☁ ${clueText(clue)}`)
+      : [
+          'Clear rings are filled in for you. The ring after the frost gives it away.',
+        ];
   const pulse = (which: GameHint['highlight']): string =>
     hint?.highlight === which ? ' tf-pulse' : '';
   const growLabel = busy
@@ -576,10 +581,15 @@ export const Game = ({
       {stripRow('Yours', mineCells, 'Your flake, ring by ring', { mine: true })}
 
       <div
-        className={`text-[12px] truncate${hint ? ' font-medium' : ' opacity-80'}`}
-        style={{ height: 18 }}
+        className={`text-[12px]${hint ? ' font-medium' : ' opacity-80'}`}
+        style={{ height: 18 * infoLines }}
+        aria-label="Weather log"
       >
-        {infoLine}
+        {logLines.map((line, i) => (
+          <div key={i} className="truncate" style={{ height: 18 }}>
+            {line}
+          </div>
+        ))}
       </div>
 
       <div
