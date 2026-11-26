@@ -108,7 +108,13 @@ const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
   return `Try ${tryNumber}: ${parts.join(' · ')}`;
 };
 
-/** Glyphs of a (possibly partial) flake; a visible ring whose previous ring is undecided keeps today's glyph. */
+/**
+ * Glyphs of a (possibly partial) flake. A ring's drawing also depends on the
+ * ring before it; when that one is not decided yet (filling right to left):
+ * a clear ring keeps today's drawing, and a frosted ring shows its own air
+ * right away (fern if humid, plate if dry), then adjusts once the ring before
+ * it is decided.
+ */
 const glyphsOf = (
   attempt: ReadonlyArray<Air | null>,
   target: ReadonlyArray<Glyph | null>
@@ -116,7 +122,7 @@ const glyphsOf = (
   attempt.map((cur, i) => {
     if (cur === null) return 'rime';
     const prev = i === 0 ? 0 : attempt[i - 1];
-    if (prev === null || prev === undefined) return target[i] ?? 'empty';
+    if (prev === null || prev === undefined) return target[i] ?? glyphOf(cur, cur);
     return glyphOf(prev, cur);
   });
 
