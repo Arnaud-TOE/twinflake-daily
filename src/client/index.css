@@ -52,8 +52,16 @@ body {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(90% 60% at 50% -10%, rgba(86, 180, 233, 0.16), transparent 70%),
-    radial-gradient(120% 90% at 50% 120%, rgba(10, 16, 32, 0.9), transparent 60%),
+    radial-gradient(
+      90% 60% at 50% -10%,
+      rgba(86, 180, 233, 0.16),
+      transparent 70%
+    ),
+    radial-gradient(
+      120% 90% at 50% 120%,
+      rgba(10, 16, 32, 0.9),
+      transparent 60%
+    ),
     linear-gradient(180deg, #111a33 0%, var(--tf-ink) 55%, #070b16 100%);
 }
 
@@ -64,9 +72,21 @@ body {
   inset: -20% -30% auto -30%;
   height: 60%;
   background:
-    radial-gradient(40% 50% at 30% 50%, rgba(86, 233, 200, 0.1), transparent 70%),
-    radial-gradient(35% 45% at 70% 40%, rgba(86, 180, 233, 0.12), transparent 70%),
-    radial-gradient(30% 40% at 55% 60%, rgba(140, 120, 233, 0.05), transparent 70%);
+    radial-gradient(
+      40% 50% at 30% 50%,
+      rgba(86, 233, 200, 0.1),
+      transparent 70%
+    ),
+    radial-gradient(
+      35% 45% at 70% 40%,
+      rgba(86, 180, 233, 0.12),
+      transparent 70%
+    ),
+    radial-gradient(
+      30% 40% at 55% 60%,
+      rgba(140, 120, 233, 0.05),
+      transparent 70%
+    );
   filter: blur(18px);
   animation: tf-aurora 28s ease-in-out infinite alternate;
 }
@@ -119,7 +139,11 @@ body {
 /* ---------- Frosted glass ---------- */
 
 .tf-glass {
-  background: linear-gradient(180deg, rgba(234, 242, 251, 0.08), rgba(234, 242, 251, 0.03));
+  background: linear-gradient(
+    180deg,
+    rgba(234, 242, 251, 0.08),
+    rgba(234, 242, 251, 0.03)
+  );
   border: 1px solid var(--tf-edge);
   border-radius: 16px;
   box-shadow:
@@ -138,7 +162,11 @@ body {
   padding: 0 16px;
   border-radius: 999px;
   border: 1px solid var(--tf-edge);
-  background: linear-gradient(180deg, rgba(234, 242, 251, 0.12), rgba(234, 242, 251, 0.04));
+  background: linear-gradient(
+    180deg,
+    rgba(234, 242, 251, 0.12),
+    rgba(234, 242, 251, 0.04)
+  );
   color: var(--tf-frost);
   font-family: var(--tf-ui);
   font-weight: 650;
@@ -163,7 +191,11 @@ body {
 
 @media (hover: hover) {
   .tf-btn:hover:not(:disabled) {
-    background: linear-gradient(180deg, rgba(234, 242, 251, 0.18), rgba(234, 242, 251, 0.06));
+    background: linear-gradient(
+      180deg,
+      rgba(234, 242, 251, 0.18),
+      rgba(234, 242, 251, 0.06)
+    );
   }
 }
 
@@ -388,4 +420,58 @@ body {
   .tf-pulse {
     outline: 2px solid var(--tf-ice);
   }
+}
+
+/* ---------- Crystal glow (GPU drop-shadows on the flake canvas) ---------- */
+
+.tf-crystal {
+  filter: drop-shadow(0 0 1.2px rgba(255, 255, 255, 0.7))
+    drop-shadow(0 0 9px rgba(110, 190, 240, 0.55));
+}
+
+/* ---------- Humid / Dry identity ---------- */
+
+.tf-btn-humid {
+  background: linear-gradient(
+    180deg,
+    rgba(86, 180, 233, 0.32),
+    rgba(86, 180, 233, 0.12)
+  );
+  border-color: rgba(127, 202, 242, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(200, 235, 255, 0.45),
+    0 0 18px rgba(86, 180, 233, 0.28),
+    0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+.tf-btn-dry {
+  background: linear-gradient(
+    180deg,
+    rgba(234, 242, 251, 0.14),
+    rgba(234, 242, 251, 0.05)
+  );
+}
+
+/* ---------- Result card ---------- */
+
+.tf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--tf-edge);
+  background: var(--tf-glass);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.tf-result-title {
+  font-family: var(--tf-display);
+  font-size: 26px;
+  line-height: 1;
+  white-space: nowrap;
 }

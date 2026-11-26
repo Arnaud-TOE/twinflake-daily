@@ -54,8 +54,25 @@ export const Sky = () => {
       phase: rand() * Math.PI * 2,
     }));
 
+    // Faint stars that twinkle, mostly in the upper sky.
+    const stars = Array.from({ length: 70 }, () => ({
+      x: rand(),
+      y: rand() ** 1.6,
+      r: 0.35 + rand() * 0.75,
+      speed: 0.6 + rand() * 1.6,
+      phase: rand() * Math.PI * 2,
+    }));
+
     const draw = (t: number): void => {
       ctx.clearRect(0, 0, width, height);
+      for (const s of stars) {
+        const twinkle =
+          0.35 + 0.65 * (0.5 + 0.5 * Math.sin((t / 1000) * s.speed + s.phase));
+        ctx.fillStyle = `rgba(220, 235, 255, ${0.55 * twinkle})`;
+        ctx.beginPath();
+        ctx.arc(s.x * width, s.y * height, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
       for (const f of flakes) {
         const x = f.x + Math.sin(t / 2400 + f.phase) * f.drift;
         const alpha = 0.25 + (f.r / 2.4) * 0.5;

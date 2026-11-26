@@ -1,4 +1,3 @@
-import { showToast } from '@devvit/web/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type {
@@ -10,6 +9,7 @@ import type {
 } from '../shared/api.ts';
 import type { Air } from '../shared/puzzle/model.ts';
 import { Game, type SubmitMeta, type TryResult } from './game/Game.tsx';
+import { ResultFooter } from './game/ResultFooter.tsx';
 import { SeedTutorial } from './game/SeedTutorial.tsx';
 
 const SEED_KEY = 'tf:seed:v1';
@@ -114,130 +114,6 @@ const reportMetric = (name: string, ms: number): void => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ name, ms }),
   }).catch(() => undefined);
-};
-
-type FooterProps = {
-  me: MyDay;
-  stats: DayStats;
-  onWhy: () => void;
-  onShared: () => void;
-};
-
-const postJson = async (
-  url: string
-): Promise<{ ok: boolean; message: string }> => {
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    const data: unknown = await res.json();
-    const message = isError(data) ? data.message : '';
-    return { ok: res.ok, message };
-  } catch {
-    return { ok: false, message: 'No connection. Try again.' };
-  }
-};
-
-const ResultFooter = ({ me, stats, onWhy, onShared }: FooterProps) => {
-  const [busy, setBusy] = useState<'share' | 'flair' | null>(null);
-  const last = me.tries[me.tries.length - 1];
-  const twinIn = last?.feedback.twin ? me.tries.length : null;
-  const twins = stats.twins.reduce((a, b) => a + b, 0);
-  const streak = me.streak?.current ?? 0;
-
-  const share = async (): Promise<void> => {
-    setBusy('share');
-    const res = await postJson('/api/share');
-    setBusy(null);
-    if (res.ok) {
-      onShared();
-      showToast('Your flake joined today’s snowfall in the comments ❄');
-    } else {
-      showToast(res.message || 'Could not share. Try again.');
-    }
-  };
-
-  const flair = async (): Promise<void> => {
-    setBusy('flair');
-    const res = await postJson('/api/flair');
-    setBusy(null);
-    showToast(
-      res.ok
-        ? `You now wear your ❄ ${streak}-day streak`
-        : res.message || 'Could not set your flair.'
-    );
-  };
-
-  return (
-    <div className="flex flex-col gap-1 text-[12px]" style={{ minHeight: 48 }}>
-      <div className="flex justify-between gap-2">
-        <span className="font-semibold truncate">
-          {twinIn ? `Twin in ${twinIn}` : 'No twin today'}
-          {me.rank ? ` · ${ordinal(me.rank.position)} of ${me.rank.total}` : ''}
-          {streak >= 1 ? ` · 🔥 ${streak}` : ''}
-        </span>
-        <span className="opacity-70 shrink-0">
-          {stats.players <= 1
-            ? 'First flake today'
-            : `${stats.players} played · ${twins} twins`}
-        </span>
-      </div>
-      <div className="flex items-center gap-2">
-        {me.loggedIn ? (
-          <>
-            <button
-              type="button"
-              className="tf-btn tf-btn-primary flex-1"
-              style={{ height: 34 }}
-              onClick={() => void share()}
-              disabled={me.shared || busy !== null}
-              aria-label="Share your spoiler-free result as a comment"
-            >
-              {me.shared
-                ? 'Shared ✓'
-                : busy === 'share'
-                  ? 'Sharing…'
-                  : 'Share result'}
-            </button>
-            {streak >= 1 && (
-              <button
-                type="button"
-                className="tf-btn tf-btn-quiet"
-                style={{ height: 34 }}
-                onClick={() => void flair()}
-                disabled={busy !== null}
-                aria-label="Wear your streak as user flair in this community"
-              >
-                {busy === 'flair' ? '…' : 'Wear streak'}
-              </button>
-            )}
-          </>
-        ) : (
-          <span className="opacity-70 flex-1">
-            Log in to keep a streak and share.
-          </span>
-        )}
-        {me.why && me.why.length > 0 && (
-          <button
-            type="button"
-            className="tf-btn tf-btn-quiet"
-            style={{ height: 34 }}
-            onClick={onWhy}
-          >
-            Why?
-          </button>
-        )}
-      </div>
-    </div>
-  );
-};
-
-const ordinal = (n: number): string => {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return `${n}${s[(v - 20) % 10] ?? s[v] ?? s[0]}`;
 };
 
 export const App = () => {

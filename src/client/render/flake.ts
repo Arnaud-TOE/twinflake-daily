@@ -1,16 +1,16 @@
 /**
- * Canvas 2D renderer for a six-fold Twinflake crystal, drawn as light on a
- * night sky (after Nakaya's and Libbrecht's dark-field snow photographs).
+ * Canvas 2D renderer for a six-fold Twinflake crystal, drawn like a
+ * dark-field snow-crystal photograph (Nakaya, Libbrecht): bright ice on a
+ * night sky, tapered arms, translucent faceted plates and sparkling tips.
  *
  * One arm is drawn along the +x axis and repeated six times. Each ring is a
  * slice of the arm, drawn according to its glyph:
- *   plate  a flat, translucent hexagonal plate with bright edges
- *   branch a long pair of side branches at ±60° (parallel to the neighbour arms)
- *   fern   two short pairs of fern ticks
- *   cap    the tip is sealed by a small hexagonal facet
- * Every stroke is drawn twice: a wide, faint halo, then a thin bright core.
- * Glows are strokes, never per-frame shadowBlur, so redraws stay cheap.
- * Rime bands are frosted, textured blocks over the arms.
+ *   plate  a broad sectored plate: translucent facets around a bright ridge
+ *   branch a pair of tapered side spikes at ±60° with small dendritic ticks
+ *   fern   three pairs of fine, feathery side ticks
+ *   cap    the tip is sealed by a faceted hexagonal plate
+ * The canvas itself gets a CSS drop-shadow glow (GPU), so drawing stays a
+ * single cheap pass.
  */
 
 import type { Glyph } from '../../shared/puzzle/model.ts';
@@ -29,14 +29,14 @@ export type FlakeTheme = {
 };
 
 export const NIGHT_THEME: FlakeTheme = {
-  ice: '#f4f9ff',
-  iceSoft: 'rgba(234, 242, 251, 0.1)',
+  ice: '#f6fbff',
+  iceSoft: 'rgba(225, 240, 255, 0.16)',
   halo: 'rgba(150, 205, 245, 0.2)',
   rime: 'rgba(150, 180, 210, 0.2)',
-  rimeEdge: 'rgba(234, 242, 251, 0.72)',
+  rimeEdge: 'rgba(234, 242, 251, 0.6)',
   seed: '#ffffff',
-  accent: '#7fcaf2',
-  accentSoft: 'rgba(86, 180, 233, 0.16)',
+  accent: '#8fd6ff',
+  accentSoft: 'rgba(110, 195, 245, 0.22)',
   accentHalo: 'rgba(86, 180, 233, 0.34)',
 };
 
@@ -67,16 +67,11 @@ export type FlakeDrawOptions = {
 };
 
 const ARMS = 6;
-const SIDE_ANGLE = Math.PI / 3;
+const SIDE = Math.PI / 3;
+const COS = Math.cos(SIDE);
+const SIN = Math.sin(SIDE);
 
-type Pen = {
-  stroke: string;
-  fill: string;
-  /** Multiplies line widths (the halo pass is wide). */
-  width: number;
-  /** Plates and caps are only filled on the core pass. */
-  fillShapes: boolean;
-};
+type Ink = { line: string; fill: string; bright: string };
 
 const hexagon = (
   ctx: CanvasRenderingContext2D,
@@ -95,6 +90,26 @@ const hexagon = (
   ctx.closePath();
 };
 
+/** A tapered spike from (x, y) in direction (dx, dy). */
+const spike = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  dx: number,
+  dy: number,
+  length: number,
+  base: number
+): void => {
+  const nx = -dy;
+  const ny = dx;
+  ctx.beginPath();
+  ctx.moveTo(x + nx * base, y + ny * base);
+  ctx.lineTo(x + dx * length, y + dy * length);
+  ctx.lineTo(x - nx * base, y - ny * base);
+  ctx.closePath();
+  ctx.fill();
+};
+
 /** Draw one ring of one arm, in arm space (spine along +x). */
 const drawRing = (
   ctx: CanvasRenderingContext2D,
@@ -102,71 +117,133 @@ const drawRing = (
   a: number,
   w: number,
   growth: number,
-  pen: Pen
+  taperIn: number,
+  taperOut: number,
+  ink: Ink
 ): void => {
   const b = a + w * growth;
-  const spine = Math.max(1.1, w * 0.13) * pen.width;
-  ctx.strokeStyle = pen.stroke;
-  ctx.fillStyle = pen.fill;
+  const hIn = Math.max(0.7, w * 0.12 * taperIn);
+  const hOut = Math.max(0.5, w * 0.12 * taperOut);
+
+  // Tapered spine of the arm.
+  ctx.fillStyle = ink.line;
+  ctx.beginPath();
+  ctx.moveTo(a, -hIn);
+  ctx.lineTo(b, -hOut);
+  ctx.lineTo(b, hOut);
+  ctx.lineTo(a, hIn);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle = ink.line;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  ctx.lineWidth = glyph === 'fern' ? spine * 1.2 : spine;
-  ctx.beginPath();
-  ctx.moveTo(a, 0);
-  ctx.lineTo(b, 0);
-  ctx.stroke();
-
-  const sideLine = (from: number, length: number, width: number): void => {
-    ctx.lineWidth = width;
-    for (const sign of [1, -1]) {
-      ctx.beginPath();
-      ctx.moveTo(from, 0);
-      ctx.lineTo(
-        from + length * Math.cos(SIDE_ANGLE),
-        sign * length * Math.sin(SIDE_ANGLE)
-      );
-      ctx.stroke();
-    }
-  };
-
   switch (glyph) {
     case 'plate': {
-      const h = w * 0.5 * growth;
-      ctx.lineWidth = Math.max(0.9, spine * 0.65);
+      // A sectored plate: translucent facets around a bright central ridge.
+      const h = w * 0.58 * growth;
+      const inset = (b - a) * 0.26;
+      const facets = ctx.createLinearGradient(0, -h, 0, h);
+      facets.addColorStop(0, 'rgba(255, 255, 255, 0.05)');
+      facets.addColorStop(0.5, ink.fill);
+      facets.addColorStop(1, 'rgba(255, 255, 255, 0.05)');
+      ctx.fillStyle = facets;
       ctx.beginPath();
       ctx.moveTo(a, 0);
-      ctx.lineTo(a + (b - a) * 0.28, h);
-      ctx.lineTo(b - (b - a) * 0.28, h);
+      ctx.lineTo(a + inset, h);
+      ctx.lineTo(b - inset, h);
       ctx.lineTo(b, 0);
-      ctx.lineTo(b - (b - a) * 0.28, -h);
-      ctx.lineTo(a + (b - a) * 0.28, -h);
+      ctx.lineTo(b - inset, -h);
+      ctx.lineTo(a + inset, -h);
       ctx.closePath();
-      if (pen.fillShapes) ctx.fill();
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.7, w * 0.045);
       ctx.stroke();
+      // Sector ridges from the middle to the corners.
+      const mid = (a + b) / 2;
+      ctx.globalAlpha *= 0.45;
+      ctx.beginPath();
+      ctx.moveTo(mid, 0);
+      ctx.lineTo(a + inset, h);
+      ctx.moveTo(mid, 0);
+      ctx.lineTo(a + inset, -h);
+      ctx.moveTo(mid, 0);
+      ctx.lineTo(b - inset, h);
+      ctx.moveTo(mid, 0);
+      ctx.lineTo(b - inset, -h);
+      ctx.stroke();
+      ctx.globalAlpha /= 0.45;
       break;
     }
     case 'branch': {
-      sideLine(a + w * 0.3, w * 1.45 * growth, spine * 0.85);
+      // Two tapered side spikes, each with small dendritic ticks.
+      const from = a + w * 0.28;
+      const length = w * 1.55 * growth;
+      const base = Math.max(0.6, hIn * 0.85);
+      ctx.fillStyle = ink.line;
+      for (const sign of [1, -1]) {
+        spike(ctx, from, 0, COS, sign * SIN, length, base);
+        // Ticks halfway along the spike, pointing outward.
+        const tx = from + COS * length * 0.55;
+        const ty = sign * SIN * length * 0.55;
+        ctx.lineWidth = Math.max(0.5, base * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx + w * 0.34 * growth, ty);
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - w * 0.17 * growth, ty + sign * w * 0.3 * growth);
+        ctx.stroke();
+      }
       break;
     }
     case 'fern': {
-      sideLine(a + w * 0.25, w * 0.75 * growth, spine * 0.7);
-      sideLine(a + w * 0.65, w * 0.55 * growth, spine * 0.6);
+      // Feathery: three pairs of fine ticks, shorter towards the tip.
+      ctx.lineWidth = Math.max(0.5, w * 0.05);
+      const ticks: ReadonlyArray<[number, number]> = [
+        [0.18, 0.9],
+        [0.48, 0.72],
+        [0.78, 0.54],
+      ];
+      for (const [at, len] of ticks) {
+        const x = a + w * at;
+        const l = w * len * growth;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + l * COS, l * SIN);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x + l * COS, -l * SIN);
+        ctx.stroke();
+      }
       break;
     }
     case 'cap': {
-      const r = w * 0.36 * growth;
-      ctx.lineWidth = Math.max(0.9, spine * 0.7);
-      hexagon(ctx, b - r * 0.6, 0, r);
-      if (pen.fillShapes) ctx.fill();
+      // A faceted hexagonal plate sealing the tip.
+      const r = w * 0.44 * growth;
+      const x = b - r * 0.55;
+      const shine = ctx.createRadialGradient(x, 0, 0, x, 0, r);
+      shine.addColorStop(0, ink.bright);
+      shine.addColorStop(1, ink.fill);
+      ctx.fillStyle = shine;
+      hexagon(ctx, x, 0, r);
+      ctx.fill();
+      ctx.lineWidth = Math.max(0.7, w * 0.05);
       ctx.stroke();
+      ctx.globalAlpha *= 0.5;
+      ctx.beginPath();
+      for (let k = 0; k < 3; k += 1) {
+        const t = (Math.PI / 3) * k + Math.PI / 6;
+        ctx.moveTo(x - Math.cos(t) * r, -Math.sin(t) * r);
+        ctx.lineTo(x + Math.cos(t) * r, Math.sin(t) * r);
+      }
+      ctx.stroke();
+      ctx.globalAlpha /= 0.5;
       break;
     }
   }
 };
 
-/** Frost texture: deterministic speckles so the rime never flickers. */
+/** Frosted rime over hidden rings: soft gradient, dashed edge, speckles. */
 const drawRime = (
   ctx: CanvasRenderingContext2D,
   a: number,
@@ -175,7 +252,7 @@ const drawRime = (
   theme: FlakeTheme,
   seed: number
 ): void => {
-  const h = w * 0.62;
+  const h = w * 0.6;
   const shape = (): void => {
     ctx.beginPath();
     ctx.moveTo(a, 0);
@@ -187,19 +264,18 @@ const drawRime = (
     ctx.closePath();
   };
   const frost = ctx.createLinearGradient(a, -h, b, h);
-  frost.addColorStop(0, 'rgba(190, 215, 240, 0.28)');
+  frost.addColorStop(0, 'rgba(205, 225, 245, 0.3)');
   frost.addColorStop(1, theme.rime);
   ctx.fillStyle = frost;
   shape();
   ctx.fill();
   ctx.strokeStyle = theme.rimeEdge;
-  ctx.lineWidth = Math.max(0.8, w * 0.06);
-  ctx.setLineDash([Math.max(2, w * 0.18), Math.max(2, w * 0.12)]);
+  ctx.lineWidth = Math.max(0.7, w * 0.05);
+  ctx.setLineDash([Math.max(2, w * 0.16), Math.max(2, w * 0.12)]);
   shape();
   ctx.stroke();
   ctx.setLineDash([]);
-  // Speckles (texture as well as colour, for colour-blind players).
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
   let s = seed;
   const count = Math.round(((b - a) / w) * 6);
   for (let k = 0; k < count; k += 1) {
@@ -208,9 +284,38 @@ const drawRime = (
     s = (s * 1103515245 + 12345) & 0x7fffffff;
     const y = (((s % 1000) / 1000) * 2 - 1) * h * 0.7;
     ctx.beginPath();
-    ctx.arc(x, y, Math.max(0.6, w * 0.05), 0, Math.PI * 2);
+    ctx.arc(x, y, Math.max(0.5, w * 0.045), 0, Math.PI * 2);
     ctx.fill();
   }
+};
+
+/** A four-point sparkle at the tip of an arm. */
+const sparkle = (
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  size: number,
+  color: string
+): void => {
+  const glow = ctx.createRadialGradient(x, 0, 0, x, 0, size * 1.6);
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(x, 0, size * 1.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x - size * 1.8, 0);
+  ctx.lineTo(x, -size * 0.32);
+  ctx.lineTo(x + size * 1.8, 0);
+  ctx.lineTo(x, size * 0.32);
+  ctx.closePath();
+  ctx.moveTo(x, -size * 1.8);
+  ctx.lineTo(x + size * 0.32, 0);
+  ctx.lineTo(x, size * 1.8);
+  ctx.lineTo(x - size * 0.32, 0);
+  ctx.closePath();
+  ctx.fill();
 };
 
 export const drawFlake = (
@@ -219,110 +324,119 @@ export const drawFlake = (
 ): void => {
   const { rings, slots, cx, cy, radius, theme } = options;
   const rotation = options.rotation ?? -Math.PI / 2;
-  const seedRadius = radius * 0.11;
+  const seedRadius = radius * 0.12;
   const w = (radius - seedRadius) / Math.max(1, slots);
   const lastGrowth = options.lastGrowth ?? 1;
   const glow = options.glow ?? 0;
   const prism = options.prism ?? 0;
+  const taper = (i: number): number => 1 - 0.55 * (i / Math.max(1, slots));
+  let tip = -1;
+  rings.forEach((ring, i) => {
+    if (ring !== 'rime') tip = i;
+  });
 
   ctx.save();
   ctx.translate(cx, cy);
 
-  // Soft light behind the crystal.
-  const aura = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.05);
-  aura.addColorStop(0, `rgba(150, 205, 245, ${0.16 + glow * 0.22})`);
-  aura.addColorStop(0.45, `rgba(86, 180, 233, ${0.05 + glow * 0.1})`);
+  // Light behind the crystal.
+  const aura = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.1);
+  aura.addColorStop(0, `rgba(160, 210, 248, ${0.2 + glow * 0.25})`);
+  aura.addColorStop(0.4, `rgba(86, 180, 233, ${0.07 + glow * 0.12})`);
   aura.addColorStop(1, 'rgba(86, 180, 233, 0)');
   ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(0, 0, radius * 1.05, 0, Math.PI * 2);
+  ctx.arc(0, 0, radius * 1.1, 0, Math.PI * 2);
   ctx.fill();
 
-  const ringPen = (i: number, arm: number, pass: 'halo' | 'core'): Pen => {
+  const inkFor = (i: number, arm: number): Ink => {
     const accent = options.accentRings?.has(i) ?? false;
-    if (pass === 'halo') {
-      return {
-        stroke: accent ? theme.accentHalo : theme.halo,
-        fill: 'transparent',
-        width: 3.6 + glow * 2.5,
-        fillShapes: false,
-      };
-    }
-    let stroke = accent ? theme.accent : theme.ice;
+    let line = accent ? theme.accent : theme.ice;
     if (prism > 0) {
       // A prismatic sweep travelling outward: light refracted by the crystal.
       const front = prism * (slots + 4);
       const distance = Math.abs(i - front);
       if (distance < 3) {
         const hue = (arm * 60 + i * 24 + prism * 300) % 360;
-        stroke = `hsl(${hue}, 95%, ${82 - distance * 6}%)`;
+        line = `hsl(${hue}, 95%, ${84 - distance * 6}%)`;
       }
     }
     return {
-      stroke,
+      line,
       fill: accent ? theme.accentSoft : theme.iceSoft,
-      width: 1,
-      fillShapes: true,
+      bright: accent ? 'rgba(170, 225, 255, 0.55)' : 'rgba(255, 255, 255, 0.5)',
     };
   };
 
-  for (const pass of ['halo', 'core'] as const) {
-    for (let arm = 0; arm < ARMS; arm += 1) {
-      ctx.save();
-      ctx.rotate(rotation + (arm * Math.PI) / 3);
-      rings.forEach((ring, i) => {
-        if (ring === 'rime') return;
-        const growth =
-          i === (options.growRing ?? rings.length - 1) ? lastGrowth : 1;
-        // Outer rings slightly dimmer: reads as growth rings.
-        ctx.globalAlpha =
-          pass === 'core' ? 1 - 0.28 * (i / Math.max(1, slots - 1)) : 1;
-        drawRing(
-          ctx,
-          ring,
-          seedRadius + i * w,
-          w,
-          growth,
-          ringPen(i, arm, pass)
-        );
-      });
-      ctx.globalAlpha = 1;
-      if (pass === 'core') {
-        // Rime over contiguous hidden runs.
-        let i = 0;
-        while (i < rings.length) {
-          if (rings[i] !== 'rime') {
-            i += 1;
-            continue;
-          }
-          const from = i;
-          while (i < rings.length && rings[i] === 'rime') i += 1;
-          drawRime(
-            ctx,
-            seedRadius + from * w,
-            seedRadius + i * w,
-            w,
-            theme,
-            from * 7 + arm * 131 + 1
-          );
-        }
+  for (let arm = 0; arm < ARMS; arm += 1) {
+    ctx.save();
+    ctx.rotate(rotation + (arm * Math.PI) / 3);
+    rings.forEach((ring, i) => {
+      if (ring === 'rime') return;
+      const growth =
+        i === (options.growRing ?? rings.length - 1) ? lastGrowth : 1;
+      // Outer rings slightly dimmer: reads as growth rings.
+      ctx.globalAlpha = Math.min(
+        1,
+        1 - 0.22 * (i / Math.max(1, slots - 1)) + glow * 0.2
+      );
+      drawRing(
+        ctx,
+        ring,
+        seedRadius + i * w,
+        w,
+        growth,
+        taper(i),
+        taper(i + 1),
+        inkFor(i, arm)
+      );
+    });
+    ctx.globalAlpha = 1;
+    // Rime over contiguous hidden runs.
+    let i = 0;
+    while (i < rings.length) {
+      if (rings[i] !== 'rime') {
+        i += 1;
+        continue;
       }
-      ctx.restore();
+      const from = i;
+      while (i < rings.length && rings[i] === 'rime') i += 1;
+      drawRime(
+        ctx,
+        seedRadius + from * w,
+        seedRadius + i * w,
+        w,
+        theme,
+        from * 7 + arm * 131 + 1
+      );
     }
+    // A sparkle at the tip of each arm.
+    if (tip >= 0 && rings[tip] !== 'rime') {
+      sparkle(
+        ctx,
+        seedRadius + (tip + 1) * w,
+        Math.max(1.2, w * 0.32) * (1 + glow * 0.6),
+        theme.seed
+      );
+    }
+    ctx.restore();
   }
 
-  // Seed: a bright hexagonal plate with a glow.
-  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, seedRadius * 2.4);
-  core.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
-  core.addColorStop(1, 'rgba(150, 205, 245, 0)');
+  // Seed: a bright hexagonal plate with inner facets.
+  const core = ctx.createRadialGradient(0, 0, 0, 0, 0, seedRadius * 2.6);
+  core.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  core.addColorStop(1, 'rgba(160, 210, 248, 0)');
   ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.arc(0, 0, seedRadius * 2.4, 0, Math.PI * 2);
+  ctx.arc(0, 0, seedRadius * 2.6, 0, Math.PI * 2);
   ctx.fill();
   ctx.rotate(rotation);
   ctx.fillStyle = theme.seed;
   hexagon(ctx, 0, 0, seedRadius);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 180, 230, 0.55)';
+  ctx.lineWidth = Math.max(0.6, seedRadius * 0.08);
+  hexagon(ctx, 0, 0, seedRadius * 0.62);
+  ctx.stroke();
   ctx.restore();
 };
 

@@ -220,6 +220,11 @@ export const Game = ({
       setEditing(false);
       unlockAudio();
       playRing(hidden[k] ?? 0, air === 1);
+      try {
+        navigator.vibrate?.(air === 1 ? 12 : 7);
+      } catch {
+        // Haptics are optional (unsupported on iOS).
+      }
       setBloom({ ring: hidden[k] ?? 0, at: performance.now() });
       const after = next.findIndex((c, j) => j > k && c === null);
       const anyEmpty = next.findIndex((c) => c === null);
@@ -333,7 +338,7 @@ export const Game = ({
     panelPad * 2 +
     18 * infoLines +
     18 +
-    48 +
+    (over && footer ? 84 : 48) +
     7 * 4;
   const canvasHeight = Math.max(64, Math.min(440, height - fixed));
 
@@ -649,7 +654,7 @@ export const Game = ({
 
       <canvas
         ref={canvasRef}
-        className={busy ? 'tf-breathe' : undefined}
+        className={`tf-crystal${busy ? ' tf-breathe' : ''}`}
         aria-label="Today's flake and your flake"
       />
 
@@ -749,7 +754,7 @@ export const Game = ({
             <>
               <button
                 type="button"
-                className={`tf-btn flex-1${pulse('dry')}`}
+                className={`tf-btn tf-btn-dry flex-1${pulse('dry')}`}
                 onClick={() => choose(0)}
                 disabled={over || busy}
                 aria-label={`Ring ${(activeRing ?? 0) + 1}: dry`}
@@ -770,7 +775,7 @@ export const Game = ({
               </button>
               <button
                 type="button"
-                className={`tf-btn flex-1${pulse('humid')}`}
+                className={`tf-btn tf-btn-humid flex-1${pulse('humid')}`}
                 onClick={() => choose(1)}
                 disabled={over || busy}
                 aria-label={`Ring ${(activeRing ?? 0) + 1}: humid`}
