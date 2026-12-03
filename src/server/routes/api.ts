@@ -391,8 +391,18 @@ api.post('/join', async (c) => {
   try {
     await reddit.subscribeToCurrentSubreddit();
     console.log('[join] ok');
-    return c.json<JoinResponse>({ type: 'join', subredditName });
+    return c.json<JoinResponse>({ type: 'join', subredditName, joined: true });
   } catch (err) {
+    // Until Reddit approves the app's user actions, subscribing for the
+    // player is refused: the client sends them to the community's own Join.
+    if (String(err).includes('permission not granted')) {
+      console.log('[join] not approved: opening the community');
+      return c.json<JoinResponse>({
+        type: 'join',
+        subredditName,
+        joined: false,
+      });
+    }
     console.error('POST /api/join failed', err);
     return c.json(error('Could not join. Try again.'), 500);
   }

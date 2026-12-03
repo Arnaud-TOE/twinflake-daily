@@ -1,4 +1,4 @@
-import { context, showForm, showToast } from '@devvit/web/client';
+import { context, navigateTo, showForm, showToast } from '@devvit/web/client';
 import { useEffect, useState } from 'react';
 
 import type { DayStats, MyDay } from '../../shared/api.ts';
@@ -51,6 +51,13 @@ const postJson = async (
     return { ok: false, message: 'No connection. Try again.', data: null };
   }
 };
+
+/** True when /api/join really subscribed the player. */
+const joinedNow = (data: unknown): boolean =>
+  typeof data === 'object' &&
+  data !== null &&
+  'joined' in data &&
+  data.joined === true;
 
 /** Reads the community counts out of a /api/cracked answer. */
 const countsOf = (data: unknown): CrackCounts | null => {
@@ -231,9 +238,14 @@ export const ResultFooter = ({
     setBusy('join');
     const res = await postJson('/api/join');
     setBusy(null);
-    if (res.ok) {
+    if (res.ok && joinedNow(res.data)) {
       setJoined(true);
       showToast(`Joined r/${sub}: tomorrow’s flake will be in your feed ❄`);
+    } else if (res.ok) {
+      // Reddit did not let the app subscribe for the player: open the
+      // community, where Reddit's own Join button does it in one tap.
+      showToast(`Tap Join on r/${sub} to get tomorrow’s flake ❄`);
+      navigateTo(`https://www.reddit.com/r/${sub}/`);
     } else {
       showToast(res.message || 'Could not join. Try again.');
     }

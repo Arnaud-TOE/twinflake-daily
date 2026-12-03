@@ -61,6 +61,11 @@ export type CrackedResponse = {
 export type JoinResponse = {
   type: 'join';
   subredditName: string;
+  /**
+   * False when Reddit does not let the app subscribe for the player (user
+   * actions need Reddit's approval): the client opens the community instead.
+   */
+  joined: boolean;
 };
 
 export type TodayResponse = {

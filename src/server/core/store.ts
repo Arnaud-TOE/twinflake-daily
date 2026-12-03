@@ -153,11 +153,13 @@ export const readStats = async (date: string): Promise<DayStats> => {
     note: n('note'),
     luck: n('luck'),
   };
+  // Test resets of plays older than a counter can leave it below zero.
+  const count = (raw: string | undefined): number => Math.max(0, int(raw));
   return {
-    players: int(h.players),
-    twins: [int(h.t1), int(h.t2), int(h.t3)],
+    players: count(h.players),
+    twins: [count(h.t1), count(h.t2), count(h.t3)],
     cracked,
-    firstTries: { players: int(f.players), missedByBand },
+    firstTries: { players: count(f.players), missedByBand },
   };
 };
 
@@ -320,6 +322,17 @@ export const resetPlay = async (
     undo.push(redis.hDel(KEYS.cracked(date), [`u:${userId}`]));
     undo.push(redis.hIncrBy(KEYS.cracked(date), `n:${crack}`, -1));
   }
+  const first = play?.tries[0];
+  if (first !== undefined) {
+    // The first try fed the day's trouble spot: take it back out.
+    const wrongByBand = feedbackFor(spec, decodeAttempt(first)).bands.map(
+      (band) => band.wrong
+    );
+    undo.push(redis.hIncrBy(KEYS.first(date), 'players', -1));
+    wrongByBand.forEach((wrong, i) => {
+      if (wrong > 0) undo.push(redis.hIncrBy(KEYS.first(date), `b${i}`, -1));
+    });
+  }
   if (play?.done) {
     // Keep the day's stats honest: remove this play from them too.
     undo.push(redis.hIncrBy(KEYS.stats(date), 'players', -1));
@@ -328,6 +341,8 @@ export const resetPlay = async (
       undo.push(redis.hIncrBy(KEYS.stats(date), `t${play.tries.length}`, -1));
     }
   }
+  // The pinned comment follows the corrected numbers.
+  if (first !== undefined || crack) undo.push(markThreadDirty(date));
   await Promise.all(undo);
 };
 
