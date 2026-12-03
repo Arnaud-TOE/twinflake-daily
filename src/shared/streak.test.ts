@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { EMPTY_CRACKS, isCrackKey, topCrack } from './cracked.ts';
 import { shareText } from './share.ts';
 import {
   EMPTY_STREAK,
@@ -98,5 +99,36 @@ describe('share text', () => {
     });
     assert.ok(text.includes('no twin today (3/3)'));
     assert.ok(text.endsWith('grown by u/a'));
+  });
+
+  it('adds what cracked it, as a line for others to reply to', () => {
+    const text = shareText({
+      title: 'Twinflake #2 · Wednesday',
+      attempts: [[1, 0]],
+      answer: [1, 0],
+      frosted: [1],
+      maxTries: 3,
+      streak: 0,
+      username: 'b',
+      crackedWith: 'the ring after the frost',
+    });
+    assert.ok(text.includes('Cracked it with the ring after the frost.'));
+  });
+});
+
+describe('what cracked it', () => {
+  it('names the most chosen clue and its share', () => {
+    assert.equal(topCrack(EMPTY_CRACKS), null);
+    assert.deepEqual(topCrack({ leak: 6, count: 3, note: 0, luck: 1 }), {
+      key: 'leak',
+      percent: 60,
+      total: 10,
+    });
+  });
+
+  it('accepts only known answers', () => {
+    assert.ok(isCrackKey('count'));
+    assert.ok(!isCrackKey('guess'));
+    assert.ok(!isCrackKey(3));
   });
 });

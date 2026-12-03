@@ -2,6 +2,15 @@ import { context, showToast } from '@devvit/web/client';
 import { useEffect, useState } from 'react';
 
 import type { DayStats, MyDay } from '../../shared/api.ts';
+import {
+  CRACK_CHIP,
+  CRACK_KEYS,
+  CRACK_PHRASE,
+  isCrackKey,
+  topCrack,
+  type CrackCounts,
+  type CrackKey,
+} from '../../shared/cracked.ts';
 
 const isErrorBody = (
   value: unknown
@@ -18,25 +27,49 @@ type FooterProps = {
   stats: DayStats;
   /** Short layout for a 320 px post: no countdown row. */
   compact?: boolean;
+  /** Whether today's flake had weather notes (else that answer is hidden). */
+  hasNotes?: boolean;
   onWhy: () => void;
   onShared: () => void;
 };
 
 const postJson = async (
-  url: string
-): Promise<{ ok: boolean; message: string }> => {
+  url: string,
+  body: unknown = {}
+): Promise<{ ok: boolean; message: string; data: unknown }> => {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify(body),
     });
     const data: unknown = await res.json();
     const message = isErrorBody(data) ? data.message : '';
-    return { ok: res.ok, message };
+    return { ok: res.ok, message, data };
   } catch {
-    return { ok: false, message: 'No connection. Try again.' };
+    return { ok: false, message: 'No connection. Try again.', data: null };
   }
+};
+
+/** Reads the community counts out of a /api/cracked answer. */
+const countsOf = (data: unknown): CrackCounts | null => {
+  if (typeof data !== 'object' || data === null || !('stats' in data))
+    return null;
+  const stats = data.stats;
+  if (typeof stats !== 'object' || stats === null || !('cracked' in stats))
+    return null;
+  const cracked = stats.cracked;
+  if (typeof cracked !== 'object' || cracked === null) return null;
+  const read = (key: CrackKey): number => {
+    const value: unknown = key in cracked ? Reflect.get(cracked, key) : 0;
+    return typeof value === 'number' ? value : 0;
+  };
+  return {
+    leak: read('leak'),
+    count: read('count'),
+    note: read('note'),
+    luck: read('luck'),
+  };
 };
 
 /** The community this post lives in (the local bench has no Devvit context). */
@@ -79,11 +112,16 @@ export const ResultFooter = ({
   me,
   stats,
   compact = false,
+  hasNotes = true,
   onWhy,
   onShared,
 }: FooterProps) => {
-  const [busy, setBusy] = useState<'share' | 'flair' | 'join' | null>(null);
+  const [busy, setBusy] = useState<'share' | 'flair' | 'join' | 'crack' | null>(
+    null
+  );
   const [joined, setJoined] = useState(false);
+  const [crack, setCrack] = useState<CrackKey | null>(me.cracked);
+  const [counts, setCounts] = useState<CrackCounts>(stats.cracked);
   const now = useClock(30_000);
   const last = me.tries[me.tries.length - 1];
   const twinIn = last?.feedback.twin ? me.tries.length : null;
@@ -91,13 +129,44 @@ export const ResultFooter = ({
   const streak = me.streak?.current ?? 0;
   const sub = subredditName();
 
+  // Small crowds read as "nobody plays": counts appear from 10 players on.
+  const crowd = stats.players >= 10;
   const facts = [
-    me.rank ? `${ordinal(me.rank.position)} of ${me.rank.total}` : null,
+    crowd && me.rank
+      ? `${ordinal(me.rank.position)} of ${me.rank.total}`
+      : null,
     streak >= 1 ? `🔥 ${streak}-day streak` : null,
-    stats.players <= 1
-      ? 'first flake today'
-      : `${stats.players} played · ${twins} twins`,
+    crowd
+      ? `${stats.players} played · ${twins} twins`
+      : twinIn
+        ? 'one of today’s first twins'
+        : 'one of today’s first players',
   ].filter((fact): fact is string => fact !== null);
+
+  const crackKeys = CRACK_KEYS.filter((key) => key !== 'note' || hasNotes);
+  const top = topCrack(counts);
+
+  const answer = async (key: CrackKey): Promise<void> => {
+    setBusy('crack');
+    setCrack(key);
+    const res = await postJson('/api/cracked', { key });
+    setBusy(null);
+    const next = countsOf(res.data);
+    if (res.ok && next) {
+      setCounts(next);
+      const chosen =
+        typeof res.data === 'object' &&
+        res.data !== null &&
+        'cracked' in res.data &&
+        isCrackKey(res.data.cracked)
+          ? res.data.cracked
+          : key;
+      setCrack(chosen);
+    } else {
+      setCrack(null);
+      showToast(res.message || 'Could not save your answer.');
+    }
+  };
 
   const share = async (): Promise<void> => {
     setBusy('share');
@@ -156,6 +225,37 @@ export const ResultFooter = ({
         )}
       </div>
       <div className="tf-result-facts truncate">{facts.join(' · ')}</div>
+      {me.loggedIn && !compact && (
+        <div className="tf-cracked" aria-label="What cracked it?">
+          {crack === null ? (
+            <>
+              <span className="tf-cracked-q">What cracked it?</span>
+              <div className="tf-cracked-grid">
+                {crackKeys.map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="tf-crack-chip"
+                    onClick={() => void answer(key)}
+                    disabled={busy !== null}
+                  >
+                    {CRACK_CHIP[key]}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <span className="tf-cracked-line">
+              {top && top.total >= 3
+                ? `${top.percent}% cracked it with ${CRACK_PHRASE[top.key]}`
+                : `You cracked it with ${CRACK_PHRASE[crack]}`}
+              {top && top.total >= 3 && top.key !== crack
+                ? ` · you: ${CRACK_PHRASE[crack]}`
+                : ''}
+            </span>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-2">
         {me.loggedIn ? (
           <>

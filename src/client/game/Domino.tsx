@@ -15,22 +15,25 @@ type DominoFaceProps = {
 
 /**
  * One ring of the chain, drawn as a domino: the left half is the air of the
- * ring before, the right half the air of this ring, the crystal shape on top.
- * Touching halves of neighbouring rings always match.
+ * ring before, the right half the air of this ring, the crystal shape on top
+ * (kept faint so the two colours lead). Touching halves always match.
  */
 export const DominoFace = ({ left, right, glyph, size }: DominoFaceProps) => (
   <>
     <span className={`tf-half tf-half-l ${airClass(left)}`} />
     <span className={`tf-half tf-half-r ${airClass(right)}`} />
     <span className="tf-domino-icon">
-      <GlyphIcon glyph={glyph} size={Math.round(size * 0.84)} />
+      <GlyphIcon glyph={glyph} size={Math.round(size * 0.74)} />
     </span>
   </>
 );
 
 type AirLegendProps = { compact: boolean };
 
-/** The colour key, always on screen: blue is humid, gold is dry. */
+/**
+ * The key, always on screen while playing: blue is humid, gold is dry, and a
+ * domino reads "ring before | this ring".
+ */
 export const AirLegend = ({ compact }: AirLegendProps) => (
   <div className="tf-legend" aria-label="Colour key">
     <span className="tf-legend-item">
@@ -39,10 +42,12 @@ export const AirLegend = ({ compact }: AirLegendProps) => (
     <span className="tf-legend-item">
       <span className="tf-swatch tf-air-d" /> Dry
     </span>
-    <span className="tf-legend-rule">
-      {compact
-        ? 'left half = ring before'
-        : 'Left half: the ring before · right half: this ring'}
+    <span
+      className="tf-legend-domino"
+      aria-label="Each ring: left half is the ring before, right half is this ring"
+    >
+      <span>{compact ? '◂ before' : '◂ ring before'}</span>
+      <span>{compact ? 'this ▸' : 'this ring ▸'}</span>
     </span>
   </div>
 );

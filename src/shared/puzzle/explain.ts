@@ -18,14 +18,19 @@ const GLYPH_NAME: Readonly<Record<Glyph, string>> = {
 };
 
 const ringList = (rings: readonly number[]): string =>
-  rings.length === 1 ? `ring ${(rings[0] ?? 0) + 1}` : `rings ${rings.map((r) => r + 1).join(' & ')}`;
+  rings.length === 1
+    ? `ring ${(rings[0] ?? 0) + 1}`
+    : `rings ${rings.map((r) => r + 1).join(' & ')}`;
 
 export const explain = (spec: FlakeSpec): string[] => {
   const flake = publicOf(spec);
   const result = solve(flake);
   const lines: string[] = [];
   // Group steps that share a round and a reason.
-  const groups = new Map<string, { rings: number[]; values: Air[]; text: (rings: string) => string }>();
+  const groups = new Map<
+    string,
+    { rings: number[]; values: Air[]; text: (rings: string) => string }
+  >();
   for (const step of result.steps) {
     const r = step.reason;
     let key: string;
@@ -35,11 +40,13 @@ export const explain = (spec: FlakeSpec): string[] => {
       const prev = spec.seq[r.from - 1] ?? 0;
       const glyph = glyphOf(prev, next);
       key = `leak:${r.from}`;
-      text = (rings) => `Ring ${r.from + 1} is ${GLYPH_NAME[glyph]}, so ${rings} was ${air(step.value)}.`;
+      text = (rings) =>
+        `Ring ${r.from + 1} is ${GLYPH_NAME[glyph]}, so ${rings} was ${air(step.value)}.`;
     } else if (r.kind === 'band') {
       const band = flake.bands[r.band];
       key = `band:${r.band}:${step.round}`;
-      text = (rings) => `Band ${BAND_NAMES[r.band]} holds ${band?.count ?? '?'} humid, so ${rings}`;
+      text = (rings) =>
+        `Band ${BAND_NAMES[r.band]} holds ${band?.count ?? '?'} humid, so ${rings}`;
     } else if (r.kind === 'clue') {
       const clue = flake.clues[r.clue];
       key = `clue:${r.clue}:${step.round}`;
@@ -58,7 +65,9 @@ export const explain = (spec: FlakeSpec): string[] => {
       lines.push(group.text(ringList(group.rings)));
       continue;
     }
-    const parts = group.rings.map((ring, k) => `ring ${ring + 1} ${air(group.values[k] ?? 0)}`);
+    const parts = group.rings.map(
+      (ring, k) => `ring ${ring + 1} ${air(group.values[k] ?? 0)}`
+    );
     lines.push(`${group.text(parts.join(', '))}.`);
   }
   return lines;

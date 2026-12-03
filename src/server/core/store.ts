@@ -8,11 +8,17 @@
  *   tf:play:{date}      hash   userId -> JSON { tries: ["0110..."], done, elapsedMs }
  *   tf:stats:{date}     hash   players, t1, t2, t3
  *   tf:rank:{date}      zset   userId -> tries * 1e7 + elapsedMs (lower is better)
+ *   tf:cracked:{date}   hash   n:{clue} -> count, u:{userId} -> clue ("What cracked it?")
  */
 
 import { redis } from '@devvit/web/server';
 
 import { EMPTY_STREAK, type StreakState } from '../../shared/streak.ts';
+import {
+  isCrackKey,
+  type CrackCounts,
+  type CrackKey,
+} from '../../shared/cracked.ts';
 
 import type { DayStats, MyDay } from '../../shared/api.ts';
 import { explain } from '../../shared/puzzle/explain.ts';
@@ -31,6 +37,7 @@ const KEYS = {
   play: (date: string) => `tf:play:${date}`,
   stats: (date: string) => `tf:stats:${date}`,
   rank: (date: string) => `tf:rank:${date}`,
+  cracked: (date: string) => `tf:cracked:${date}`,
   user: (userId: string) => `tf:user:${userId}`,
   /** postId -> id of the pinned "share your flake here" comment. */
   thread: 'tf:thread',
@@ -120,11 +127,52 @@ export const readPlay = async (
 ): Promise<StoredPlay | null> =>
   parsePlay(await redis.hGet(KEYS.play(date), userId));
 
+const int = (v: string | undefined): number =>
+  v ? Number.parseInt(v, 10) || 0 : 0;
+
 export const readStats = async (date: string): Promise<DayStats> => {
-  const h = await redis.hGetAll(KEYS.stats(date));
-  const int = (v: string | undefined): number =>
-    v ? Number.parseInt(v, 10) || 0 : 0;
-  return { players: int(h.players), twins: [int(h.t1), int(h.t2), int(h.t3)] };
+  const [h, c] = await Promise.all([
+    redis.hGetAll(KEYS.stats(date)),
+    redis.hGetAll(KEYS.cracked(date)),
+  ]);
+  const n = (key: CrackKey): number => Math.max(0, int(c[`n:${key}`]));
+  const cracked: CrackCounts = {
+    leak: n('leak'),
+    count: n('count'),
+    note: n('note'),
+    luck: n('luck'),
+  };
+  return {
+    players: int(h.players),
+    twins: [int(h.t1), int(h.t2), int(h.t3)],
+    cracked,
+  };
+};
+
+/** The clue this player said cracked the day's flake, if they answered. */
+export const myCrack = async (
+  date: string,
+  userId: string
+): Promise<CrackKey | null> => {
+  const value = await redis.hGet(KEYS.cracked(date), `u:${userId}`);
+  return isCrackKey(value) ? value : null;
+};
+
+/** Records the player's answer once; returns false if they had answered. */
+export const setCrack = async (
+  date: string,
+  userId: string,
+  key: CrackKey
+): Promise<boolean> => {
+  const first =
+    (await redis.hSetNX(KEYS.cracked(date), `u:${userId}`, key)) === 1;
+  if (first) {
+    await Promise.all([
+      redis.hIncrBy(KEYS.cracked(date), `n:${key}`, 1),
+      redis.expire(KEYS.cracked(date), DAY_TTL_SECONDS),
+    ]);
+  }
+  return first;
 };
 
 export const rankOf = async (
@@ -146,6 +194,7 @@ export const myDay = (
     rank: MyDay['rank'];
     streak?: MyDay['streak'];
     shared?: boolean;
+    cracked?: CrackKey | null;
   }
 ): MyDay => {
   const tries = (play?.tries ?? []).map((text) => {
@@ -163,6 +212,7 @@ export const myDay = (
     rank: options.rank,
     streak: options.streak ?? null,
     shared: options.shared ?? false,
+    cracked: options.cracked ?? null,
   };
 };
 
@@ -218,13 +268,20 @@ export const resetPlay = async (
   date: string,
   userId: string
 ): Promise<void> => {
-  const play = await readPlay(date, userId);
+  const [play, crack] = await Promise.all([
+    readPlay(date, userId),
+    myCrack(date, userId),
+  ]);
   const undo: Array<Promise<unknown>> = [
     redis.hDel(KEYS.play(date), [userId]),
     redis.zRem(KEYS.rank(date), [userId]),
     // Testing tool: allow sharing again after a replay.
     redis.hDel(KEYS.user(userId), [`shared:${date}`]),
   ];
+  if (crack) {
+    undo.push(redis.hDel(KEYS.cracked(date), [`u:${userId}`]));
+    undo.push(redis.hIncrBy(KEYS.cracked(date), `n:${crack}`, -1));
+  }
   if (play?.done) {
     // Keep the day's stats honest: remove this play from them too.
     undo.push(redis.hIncrBy(KEYS.stats(date), 'players', -1));

@@ -126,7 +126,7 @@ const Bench = () => {
             title={`Twinflake #${number}`}
             subtitle={DAY_NAMES[day.weekday] ?? ''}
             height={height}
-            intro="Grow today’s twin · about 2 min · 2 grew it"
+            intro="Pick Humid or Dry for each frosted ring. 10 grew today’s twin."
             submit={submit}
             onTry={(_, tries) => setPastTries(tries)}
             footer={
@@ -138,12 +138,18 @@ const Bench = () => {
                   done: true,
                   answer: null,
                   why: ['Sample explanation line.'],
-                  rank: { position: 1, total: 3 },
+                  rank: { position: 1, total: 10 },
                   streak: { current: 5, best: 5, freezes: 1 },
                   shared: false,
+                  cracked: null,
                 }}
-                stats={{ players: 3, twins: [1, 1, 0] }}
+                stats={{
+                  players: 12,
+                  twins: [3, 5, 2],
+                  cracked: { leak: 6, count: 3, note: 1, luck: 1 },
+                }}
                 compact={height < 420}
+                hasNotes={flake.clues.length > 0}
                 onWhy={() => undefined}
                 onShared={() => undefined}
               />

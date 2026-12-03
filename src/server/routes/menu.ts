@@ -18,7 +18,10 @@ menu.post('/daily-post', async (c) => {
     return c.json<UiResponse>({ navigateTo: postUrl(post.id) }, 200);
   } catch (err) {
     console.error('Menu daily-post failed', err);
-    return c.json<UiResponse>({ showToast: 'Could not create today’s post' }, 400);
+    return c.json<UiResponse>(
+      { showToast: 'Could not create today’s post' },
+      400
+    );
   }
 });
 
@@ -29,7 +32,10 @@ menu.post('/test-post', async (c) => {
     return c.json<UiResponse>({ navigateTo: postUrl(post.id) }, 200);
   } catch (err) {
     console.error('Menu test-post failed', err);
-    return c.json<UiResponse>({ showToast: 'Could not create a test post' }, 400);
+    return c.json<UiResponse>(
+      { showToast: 'Could not create a test post' },
+      400
+    );
   }
 });
 
@@ -40,7 +46,10 @@ menu.post('/reset-me', async (c) => {
   try {
     const date = todayUtc();
     await resetPlay(dayFor(date).spec, date, userId);
-    return c.json<UiResponse>({ showToast: 'Your play for today was reset. Refresh the post.' }, 200);
+    return c.json<UiResponse>(
+      { showToast: 'Your play for today was reset. Refresh the post.' },
+      200
+    );
   } catch (err) {
     console.error('Menu reset-me failed', err);
     return c.json<UiResponse>({ showToast: 'Could not reset your play' }, 400);

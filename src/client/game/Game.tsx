@@ -329,6 +329,24 @@ export const Game = ({
     return () => cancelAnimationFrame(frame);
   }, [bloom, celebrate]);
 
+  // The result card's real height (it grows once "What cracked it?" shows).
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const [footerMeasured, setFooterMeasured] = useState(0);
+  const footerShown = over && footer !== undefined;
+  useLayoutEffect(() => {
+    const el = footerRef.current;
+    if (!el) {
+      setFooterMeasured(0);
+      return;
+    }
+    setFooterMeasured(el.offsetHeight);
+    const observer = new ResizeObserver(() =>
+      setFooterMeasured(el.offsetHeight)
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [footerShown]);
+
   // ---------- Layout ----------
   // Designed for the tall inline post (about 512 px); still works at 320.
   const padding = 12;
@@ -344,11 +362,12 @@ export const Game = ({
     )
   );
   const unit = cell + gap;
-  const showLegend = roomy || height >= 380;
-  const noteLines = hint ? 1 : flake.clues.length;
   const showFooter = over && footer !== undefined;
+  // While playing: colour key and weather notes. Once over: the result card.
+  const showLegend = !showFooter;
+  const noteLines = showFooter ? 0 : hint ? 1 : flake.clues.length;
   const statusHeight = roomy ? 34 : 18;
-  const footerHeight = showFooter ? (roomy ? 148 : 96) : 48;
+  const footerHeight = showFooter ? footerMeasured || (roomy ? 180 : 96) : 48;
   const rows =
     4 + (showLegend ? 1 : 0) + (noteLines > 0 ? 1 : 0) + (showFooter ? 0 : 1);
   const fixed =
@@ -557,6 +576,7 @@ export const Game = ({
         const classes = [
           'tf-domino',
           ring.frost ? 'tf-domino-frost' : '',
+          ring.frost && ring.right === null ? 'tf-domino-open' : '',
           selectable ? 'tf-domino-pick' : '',
           i === activeRing ? 'tf-domino-active' : '',
           decided && bloom?.ring === i ? 'tf-domino-pop' : '',
@@ -712,7 +732,7 @@ export const Game = ({
 
       {showLegend && (
         <div style={{ height: 16 }}>
-          <AirLegend compact={width < 400} />
+          <AirLegend compact={width < 330} />
         </div>
       )}
 
@@ -740,7 +760,7 @@ export const Game = ({
         {chainRow}
       </div>
 
-      {(hint || notes.length > 0) && (
+      {!showFooter && (hint || notes.length > 0) && (
         <div
           className="flex flex-col"
           style={{ gap: 2 }}
@@ -770,7 +790,9 @@ export const Game = ({
       )}
 
       {over && footer ? (
-        <div className="mt-auto">{footer}</div>
+        <div className="mt-auto" ref={footerRef}>
+          {footer}
+        </div>
       ) : (
         <div className="flex items-center gap-2 mt-auto" style={{ height: 48 }}>
           <button
@@ -860,9 +882,9 @@ export const Game = ({
         <div
           className="tf-twin-mark"
           style={{
-            top: 38 + canvasHeight / 2 - 34,
-            fontSize: 60,
-            lineHeight: '68px',
+            top: 38 + canvasHeight / 2 - 24,
+            fontSize: 40,
+            lineHeight: '48px',
           }}
           aria-hidden="true"
         >

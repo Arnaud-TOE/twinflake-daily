@@ -15,6 +15,8 @@ export type ShareInput = {
   maxTries: number;
   streak: number;
   username: string;
+  /** "What cracked it?" phrase, e.g. "the ring after the frost". */
+  crackedWith?: string | null;
 };
 
 export const shareText = (input: ShareInput): string => {
@@ -40,6 +42,7 @@ export const shareText = (input: ShareInput): string => {
     '',
     rows.join('  \n'),
     '',
+    ...(input.crackedWith ? [`Cracked it with ${input.crackedWith}.`, ''] : []),
     footer,
   ].join('\n');
 };

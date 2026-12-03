@@ -1,3 +1,4 @@
+import type { CrackCounts, CrackKey } from './cracked.ts';
 import type { TryFeedback } from './puzzle/feedback.ts';
 import type { Air } from './puzzle/model.ts';
 import type { PublicFlake } from './puzzle/types.ts';
@@ -12,6 +13,8 @@ export type DayStats = {
   players: number;
   /** Twins by number of tries: [in 1, in 2, in 3]. */
   twins: [number, number, number];
+  /** "What cracked it?" answers so far. */
+  cracked: CrackCounts;
 };
 
 export type MyDay = {
@@ -29,6 +32,8 @@ export type MyDay = {
   streak: { current: number; best: number; freezes: number } | null;
   /** Whether the player already shared today's result as a comment. */
   shared: boolean;
+  /** The clue the player says cracked today's flake, once answered. */
+  cracked: CrackKey | null;
 };
 
 export type ShareResponse = {
@@ -38,6 +43,14 @@ export type ShareResponse = {
 export type FlairResponse = {
   type: 'flair';
   text: string;
+};
+
+export type CrackedRequest = { key: CrackKey };
+
+export type CrackedResponse = {
+  type: 'cracked';
+  cracked: CrackKey;
+  stats: DayStats;
 };
 
 export type JoinResponse = {

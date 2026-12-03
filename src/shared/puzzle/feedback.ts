@@ -17,10 +17,16 @@ export type TryFeedback = {
   bands: BandFeedback[];
 };
 
-export const isValidAttempt = (attempt: readonly unknown[], n: number): attempt is Air[] =>
+export const isValidAttempt = (
+  attempt: readonly unknown[],
+  n: number
+): attempt is Air[] =>
   attempt.length === n && attempt.every((air) => air === 0 || air === 1);
 
-export const feedbackFor = (spec: FlakeSpec, attempt: readonly Air[]): TryFeedback => {
+export const feedbackFor = (
+  spec: FlakeSpec,
+  attempt: readonly Air[]
+): TryFeedback => {
   if (attempt.length !== spec.n) {
     throw new Error(`Attempt has ${attempt.length} rings, expected ${spec.n}`);
   }

@@ -1,7 +1,9 @@
 import { context, reddit } from '@devvit/web/server';
 import { Hono } from 'hono';
 
+import { CRACK_PHRASE, isCrackKey } from '../../shared/cracked.ts';
 import type {
+  CrackedResponse,
   ErrorResponse,
   FlairResponse,
   JoinResponse,
@@ -28,6 +30,7 @@ import {
   claimShare,
   decodeAttempt,
   hasShared,
+  myCrack,
   myDay,
   postDate,
   rankOf,
@@ -38,6 +41,7 @@ import {
   releaseShare,
   rememberPost,
   saveStreak,
+  setCrack,
 } from '../core/store.ts';
 import { ensureThread } from '../core/post.ts';
 
@@ -94,12 +98,13 @@ api.get('/today', async (c) => {
     const day = dayFor(date);
     t.mark('flake');
     const { userId } = context;
-    const [username, play, stats, streak, shared] = await Promise.all([
+    const [username, play, stats, streak, shared, cracked] = await Promise.all([
       userId ? reddit.getCurrentUsername() : Promise.resolve(undefined),
       userId ? readPlay(date, userId) : Promise.resolve(null),
       readStats(date),
       userId ? readStreak(userId) : Promise.resolve(null),
       userId ? hasShared(userId, date) : Promise.resolve(false),
+      userId ? myCrack(date, userId) : Promise.resolve(null),
     ]);
     t.mark('reads');
     const rank = userId && play?.done ? await rankOf(date, userId) : null;
@@ -120,6 +125,7 @@ api.get('/today', async (c) => {
         rank,
         streak: streak ? streakView(streak, todayUtc()) : null,
         shared,
+        cracked,
       }),
       stats,
     });
@@ -167,6 +173,7 @@ api.post('/try', async (c) => {
           rank: null,
           streak: null,
           shared: false,
+          cracked: null,
         },
         stats: await readStats(date),
       });
@@ -188,11 +195,12 @@ api.post('/try', async (c) => {
       streak = applyDay(streak, date).state;
       await saveStreak(userId, streak);
     }
-    const [username, stats, rank, shared] = await Promise.all([
+    const [username, stats, rank, shared, cracked] = await Promise.all([
       reddit.getCurrentUsername(),
       readStats(date),
       recorded.play.done ? rankOf(date, userId) : Promise.resolve(null),
       hasShared(userId, date),
+      myCrack(date, userId),
     ]);
     t.mark('reads');
     t.log('POST /try');
@@ -205,6 +213,7 @@ api.post('/try', async (c) => {
         rank,
         streak: streakView(streak, todayUtc()),
         shared,
+        cracked,
       }),
       stats,
     });
@@ -255,10 +264,11 @@ api.post('/share', async (c) => {
       return c.json(error('You already shared today’s result.'), 409);
     }
     try {
-      const [username, streak, threadId] = await Promise.all([
+      const [username, streak, threadId, cracked] = await Promise.all([
         reddit.getCurrentUsername(),
         readStreak(userId),
         ensureThread(postId),
+        myCrack(date, userId),
       ]);
       const frosted = publicOf(day.spec).rings.flatMap((glyph, i) =>
         glyph === null ? [i] : []
@@ -271,6 +281,7 @@ api.post('/share', async (c) => {
         maxTries: MAX_TRIES,
         streak: liveStreak(streak, todayUtc()),
         username: username ?? 'someone',
+        crackedWith: cracked ? CRACK_PHRASE[cracked] : null,
       });
       await reddit.submitComment({ id: threadId, text, runAs: 'USER' });
       console.log(`[share] ok ${date}`);
@@ -311,6 +322,42 @@ api.post('/flair', async (c) => {
   } catch (err) {
     console.error('POST /api/flair failed', err);
     return c.json(error('Could not set your flair.'), 500);
+  }
+});
+
+/** "What cracked it?": one answer per player and day, once they are done. */
+api.post('/cracked', async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json(error('Log in to answer.'), 401);
+  let key: unknown;
+  try {
+    const body: unknown = await c.req.json();
+    key =
+      typeof body === 'object' && body !== null && 'key' in body
+        ? body.key
+        : undefined;
+  } catch {
+    return c.json(error('Invalid request.'), 400);
+  }
+  if (!isCrackKey(key)) return c.json(error('Unknown answer.'), 400);
+  try {
+    const date = await resolveDate();
+    const play = await readPlay(date, userId);
+    if (!play?.done) return c.json(error('Finish today’s flake first.'), 400);
+    await setCrack(date, userId, key);
+    const [stats, cracked] = await Promise.all([
+      readStats(date),
+      myCrack(date, userId),
+    ]);
+    console.log(`[cracked] ${cracked ?? key}`);
+    return c.json<CrackedResponse>({
+      type: 'cracked',
+      cracked: cracked ?? key,
+      stats,
+    });
+  } catch (err) {
+    console.error('POST /api/cracked failed', err);
+    return c.json(error('Could not save your answer.'), 500);
   }
 });
 

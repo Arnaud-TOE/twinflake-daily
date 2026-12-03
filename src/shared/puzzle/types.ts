@@ -9,10 +9,7 @@ export type Band = {
 };
 
 export type ClueKind =
-  | 'humidTotal'
-  | 'humidSpells'
-  | 'longestHumid'
-  | 'longestDry';
+  'humidTotal' | 'humidSpells' | 'longestHumid' | 'longestDry';
 
 /** One line of the weather log. */
 export type Clue = {

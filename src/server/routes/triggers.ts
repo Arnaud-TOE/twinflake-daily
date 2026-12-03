@@ -11,12 +11,18 @@ triggers.post('/on-app-install', async (c) => {
   try {
     const post = await ensureDailyPost(todayUtc());
     return c.json<TriggerResponse>(
-      { status: 'success', message: `Today's post: ${post.id} (created: ${post.created})` },
+      {
+        status: 'success',
+        message: `Today's post: ${post.id} (created: ${post.created})`,
+      },
       200
     );
   } catch (err) {
     console.error('onAppInstall failed', err);
-    return c.json<TriggerResponse>({ status: 'error', message: 'Failed to create post' }, 400);
+    return c.json<TriggerResponse>(
+      { status: 'error', message: 'Failed to create post' },
+      400
+    );
   }
 });
 
@@ -25,7 +31,10 @@ triggers.post('/on-post-delete', async (c) => {
   try {
     const body: unknown = await c.req.json();
     const postId =
-      typeof body === 'object' && body !== null && 'postId' in body && typeof body.postId === 'string'
+      typeof body === 'object' &&
+      body !== null &&
+      'postId' in body &&
+      typeof body.postId === 'string'
         ? body.postId
         : undefined;
     if (postId) await forgetPost(postId);

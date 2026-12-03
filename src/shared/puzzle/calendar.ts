@@ -1,4 +1,10 @@
-import { addDays, generateDay, generateSeries, weekdayOf, type GeneratedDay } from './generate.ts';
+import {
+  addDays,
+  generateDay,
+  generateSeries,
+  weekdayOf,
+  type GeneratedDay,
+} from './generate.ts';
 import type { FlakeSpec } from './types.ts';
 
 /** Day of Twinflake #1. Days before it are previews (testing). */
@@ -14,10 +20,14 @@ export const WEEKDAY_NAMES = [
   'Saturday',
 ] as const;
 
-export const todayUtc = (now: Date = new Date()): string => now.toISOString().slice(0, 10);
+export const todayUtc = (now: Date = new Date()): string =>
+  now.toISOString().slice(0, 10);
 
 export const daysBetween = (from: string, to: string): number =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+  Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      86_400_000
+  );
 
 /** Twinflake number (1 on EPOCH), or null for preview days. */
 export const puzzleNumber = (date: string): number | null => {
@@ -25,11 +35,14 @@ export const puzzleNumber = (date: string): number | null => {
   return offset >= 0 ? offset + 1 : null;
 };
 
-export const weekdayName = (date: string): string => WEEKDAY_NAMES[weekdayOf(date)] ?? '';
+export const weekdayName = (date: string): string =>
+  WEEKDAY_NAMES[weekdayOf(date)] ?? '';
 
 export const puzzleTitle = (date: string): string => {
   const number = puzzleNumber(date);
-  return number === null ? `Twinflake · Preview · ${weekdayName(date)} ${date}` : `Twinflake #${number} · ${weekdayName(date)}`;
+  return number === null
+    ? `Twinflake · Preview · ${weekdayName(date)} ${date}`
+    : `Twinflake #${number} · ${weekdayName(date)}`;
 };
 
 export const shortLabel = (date: string): string => {
@@ -70,4 +83,5 @@ export const dayFor = (date: string): GeneratedDay => {
 };
 
 /** Same result as dayFor, used by the content report to list a range. */
-export const seriesFrom = (days: number): GeneratedDay[] => generateSeries(EPOCH, days);
+export const seriesFrom = (days: number): GeneratedDay[] =>
+  generateSeries(EPOCH, days);

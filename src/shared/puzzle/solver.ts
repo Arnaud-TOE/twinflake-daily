@@ -206,8 +206,16 @@ export const solve = (
   flake.rings.forEach((glyph, i) => {
     if (glyph === null || i === 0 || isKnown(s, i - 1)) return;
     const value = GLYPH_AIRS[glyph].prev;
-    s = apply(s, [{ ring: i - 1, value, tier: 1, reason: { kind: 'leak', from: i } }]);
-    steps.push({ tier: 1, ring: i - 1, value, reason: { kind: 'leak', from: i }, round: 0 });
+    s = apply(s, [
+      { ring: i - 1, value, tier: 1, reason: { kind: 'leak', from: i } },
+    ]);
+    steps.push({
+      tier: 1,
+      ring: i - 1,
+      value,
+      reason: { kind: 'leak', from: i },
+      round: 0,
+    });
   });
 
   const full = fullMask(c.n);
@@ -228,11 +236,20 @@ export const solve = (
     rounds += 1;
     s = apply(s, found);
     for (const d of found) {
-      steps.push({ tier: d.tier, ring: d.ring, value: d.value, reason: d.reason, round: rounds });
+      steps.push({
+        tier: d.tier,
+        ring: d.ring,
+        value: d.value,
+        reason: d.reason,
+        round: rounds,
+      });
     }
   }
 
   const solved = s.known === full && satisfies(c, s.values);
-  const tierMax = steps.reduce<0 | Tier>((max, step) => (step.tier > max ? step.tier : max), 0);
+  const tierMax = steps.reduce<0 | Tier>(
+    (max, step) => (step.tier > max ? step.tier : max),
+    0
+  );
   return { solved, mask: s.values, steps, tierMax, caseSplits, rounds };
 };

@@ -59,7 +59,10 @@ const countSolutions = (flake: PublicFlake, limit: number): number =>
  * A "move" is one insight (one leak, or one band/clue/split used in a round),
  * however many rings it settles at once.
  */
-export const difficultyOf = (result: SolveResult, unknownRings: number): number => {
+export const difficultyOf = (
+  result: SolveResult,
+  unknownRings: number
+): number => {
   const moves = new Map<string, Tier>();
   for (const step of result.steps) {
     const r = step.reason;
@@ -81,7 +84,10 @@ export const difficultyOf = (result: SolveResult, unknownRings: number): number 
 const minBandLength = (weekday: Weekday): number =>
   weekday === 1 || weekday === 2 ? 2 : 3;
 
-export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => {
+export const validateFlake = (
+  spec: FlakeSpec,
+  weekday: Weekday
+): Validation => {
   const failures: string[] = [];
   const { n, seq, bands } = spec;
   const mask = toMask(seq);
@@ -92,7 +98,8 @@ export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => 
   }
   if (seq.length !== n) failures.push('V1: sequence length does not match n');
   const humid = popcount(mask);
-  if (humid < 2 || n - humid < 2) failures.push('V1: needs at least 2 humid and 2 dry rings');
+  if (humid < 2 || n - humid < 2)
+    failures.push('V1: needs at least 2 humid and 2 dry rings');
   if (longestRun(mask, n, 1) > MAX_HUMID_SPELL) {
     failures.push(`V1: a humid spell is longer than ${MAX_HUMID_SPELL}`);
   }
@@ -102,11 +109,15 @@ export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => 
     const length = band.to - band.from + 1;
     hidden += length;
     if (band.from < 1) failures.push(`V1: band ${b} covers the first ring`);
-    if (band.to > n - 2) failures.push(`V1: band ${b} covers the tip (no leak)`);
-    if (length < minBandLength(weekday)) failures.push(`V1: band ${b} is too short`);
+    if (band.to > n - 2)
+      failures.push(`V1: band ${b} covers the tip (no leak)`);
+    if (length < minBandLength(weekday))
+      failures.push(`V1: band ${b} is too short`);
     const next = bands[b + 1];
     if (next && next.from < band.to + 2) {
-      failures.push(`V1: bands ${b} and ${b + 1} are not separated by a clear ring`);
+      failures.push(
+        `V1: bands ${b} and ${b + 1} are not separated by a clear ring`
+      );
     }
   });
   const unknownRings = hidden - bands.length;
@@ -125,15 +136,19 @@ export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => 
   // V3: necessity
   flake.clues.forEach((_, k) => {
     const without = { ...flake, clues: flake.clues.filter((__, j) => j !== k) };
-    if (countSolutions(without, 2) < 2) failures.push(`V3: clue ${k} is not needed`);
+    if (countSolutions(without, 2) < 2)
+      failures.push(`V3: clue ${k} is not needed`);
   });
   flake.bands.forEach((band, b) => {
     if (band.count === null) return;
     const without = {
       ...flake,
-      bands: flake.bands.map((other, j) => (j === b ? { ...other, count: null } : other)),
+      bands: flake.bands.map((other, j) =>
+        j === b ? { ...other, count: null } : other
+      ),
     };
-    if (countSolutions(without, 2) < 2) failures.push(`V3: band ${b} count is not needed`);
+    if (countSolutions(without, 2) < 2)
+      failures.push(`V3: band ${b} count is not needed`);
   });
 
   // V4: no guessing advantage
@@ -141,7 +156,10 @@ export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => 
   if (flake.clues.length > 0) {
     let best = -1;
     flake.clues.forEach((_, k) => {
-      const without = { ...flake, clues: flake.clues.filter((__, j) => j !== k) };
+      const without = {
+        ...flake,
+        clues: flake.clues.filter((__, j) => j !== k),
+      };
       const left = countSolutions(without, 16);
       if (left > best) {
         best = left;
@@ -149,7 +167,9 @@ export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => 
       }
     });
     if (best < GUESS_FLOOR[weekday]) {
-      failures.push(`V4: ignoring the featured clue leaves only ${best} candidates`);
+      failures.push(
+        `V4: ignoring the featured clue leaves only ${best} candidates`
+      );
     }
   }
 
@@ -157,7 +177,9 @@ export const validateFlake = (spec: FlakeSpec, weekday: Weekday): Validation => 
   const result = solve(flake, { maxCaseSplits: 1 });
   if (!result.solved) failures.push('V5: not solvable by reasoning alone');
   if (result.tierMax > TIER_CAP[weekday]) {
-    failures.push(`V5: needs tier ${result.tierMax}, cap is ${TIER_CAP[weekday]}`);
+    failures.push(
+      `V5: needs tier ${result.tierMax}, cap is ${TIER_CAP[weekday]}`
+    );
   }
 
   return {

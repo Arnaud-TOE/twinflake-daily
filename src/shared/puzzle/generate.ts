@@ -89,13 +89,76 @@ export type DayPlan = {
 };
 
 export const DAY_PLANS: Readonly<Record<Weekday, DayPlan>> = {
-  1: { rings: [8, 9], bands: [1, 1], bandLength: [3, 3], longBand: false, clues: [0, 0], countlessBands: 0, target: [0, 6], caseSplit: false },
-  2: { rings: [9, 10], bands: [1, 2], bandLength: [3, 3], longBand: false, clues: [0, 1], countlessBands: 0, target: [5, 9], caseSplit: false },
-  3: { rings: [10, 11], bands: [2, 2], bandLength: [3, 4], longBand: true, clues: [1, 1], countlessBands: 0, target: [9, 13], caseSplit: false },
-  4: { rings: [10, 12], bands: [2, 2], bandLength: [3, 4], longBand: false, clues: [1, 1], countlessBands: 0, target: [9, 14], caseSplit: false },
-  5: { rings: [11, 13], bands: [2, 2], bandLength: [3, 4], longBand: false, clues: [2, 2], countlessBands: 1, target: [12, 17], caseSplit: false },
-  6: { rings: [12, 14], bands: [2, 3], bandLength: [3, 4], longBand: false, clues: [2, 2], countlessBands: 1, target: [15, 40], caseSplit: false },
-  0: { rings: [9, 12], bands: [1, 2], bandLength: [3, 4], longBand: false, clues: [0, 1], countlessBands: 0, target: [6, 11], caseSplit: false },
+  1: {
+    rings: [8, 9],
+    bands: [1, 1],
+    bandLength: [3, 3],
+    longBand: false,
+    clues: [0, 0],
+    countlessBands: 0,
+    target: [0, 6],
+    caseSplit: false,
+  },
+  2: {
+    rings: [9, 10],
+    bands: [1, 2],
+    bandLength: [3, 3],
+    longBand: false,
+    clues: [0, 1],
+    countlessBands: 0,
+    target: [5, 9],
+    caseSplit: false,
+  },
+  3: {
+    rings: [10, 11],
+    bands: [2, 2],
+    bandLength: [3, 4],
+    longBand: true,
+    clues: [1, 1],
+    countlessBands: 0,
+    target: [9, 13],
+    caseSplit: false,
+  },
+  4: {
+    rings: [10, 12],
+    bands: [2, 2],
+    bandLength: [3, 4],
+    longBand: false,
+    clues: [1, 1],
+    countlessBands: 0,
+    target: [9, 14],
+    caseSplit: false,
+  },
+  5: {
+    rings: [11, 13],
+    bands: [2, 2],
+    bandLength: [3, 4],
+    longBand: false,
+    clues: [2, 2],
+    countlessBands: 1,
+    target: [12, 17],
+    caseSplit: false,
+  },
+  6: {
+    rings: [12, 14],
+    bands: [2, 3],
+    bandLength: [3, 4],
+    longBand: false,
+    clues: [2, 2],
+    countlessBands: 1,
+    target: [15, 40],
+    caseSplit: false,
+  },
+  0: {
+    rings: [9, 12],
+    bands: [1, 2],
+    bandLength: [3, 4],
+    longBand: false,
+    clues: [0, 1],
+    countlessBands: 0,
+    target: [6, 11],
+    caseSplit: false,
+  },
 };
 
 export const CLUE_KINDS: readonly ClueKind[] = [
@@ -132,7 +195,8 @@ const placeBands = (rng: Rng, n: number, plan: DayPlan): Band[] | null => {
   const lengths = Array.from({ length: count }, () =>
     randInt(rng, plan.bandLength[0], plan.bandLength[1])
   );
-  if (plan.longBand && !lengths.includes(4)) lengths[randInt(rng, 0, count - 1)] = 4;
+  if (plan.longBand && !lengths.includes(4))
+    lengths[randInt(rng, 0, count - 1)] = 4;
   // Rings 1..n-2 may be hidden; bands need one clear ring between them.
   const needed = lengths.reduce((sum, len) => sum + len, 0) + (count - 1);
   let slack = n - 2 - needed;
@@ -155,7 +219,10 @@ const countFits = (spec: FlakeSpec, limit = Number.POSITIVE_INFINITY): number =>
 /** Add true weather-log lines until the answer is unique, then prune to a minimal set. */
 const autoClue = (rng: Rng, base: FlakeSpec, plan: DayPlan): Clue[] | null => {
   const mask = toMask(base.seq);
-  const truths: Clue[] = CLUE_KINDS.map((kind) => ({ kind, value: evalClue(kind, mask, base.n) }));
+  const truths: Clue[] = CLUE_KINDS.map((kind) => ({
+    kind,
+    value: evalClue(kind, mask, base.n),
+  }));
   let clues: Clue[] = [];
   let left = countFits(base);
   while (left > 1) {
@@ -176,7 +243,9 @@ const autoClue = (rng: Rng, base: FlakeSpec, plan: DayPlan): Clue[] | null => {
     if (countFits({ ...base, clues: without }, 2) === 1) clues = without;
   }
   if (clues.length < plan.clues[0]) return null;
-  return CLUE_KINDS.flatMap((kind) => clues.filter((clue) => clue.kind === kind));
+  return CLUE_KINDS.flatMap((kind) =>
+    clues.filter((clue) => clue.kind === kind)
+  );
 };
 
 // ---------- Variety (no-reuse rules) ----------
@@ -190,14 +259,24 @@ const clueSignature = (spec: FlakeSpec): string =>
 const layoutSignature = (spec: FlakeSpec): string =>
   `${spec.n}:${spec.bands.map((band) => `${band.from}-${band.to}`).join(',')}`;
 
-export const isVariedEnough = (spec: FlakeSpec, history: readonly FlakeSpec[]): boolean => {
+export const isVariedEnough = (
+  spec: FlakeSpec,
+  history: readonly FlakeSpec[]
+): boolean => {
   const recent = history.slice(-60);
-  if (recent.some((old) => old.n === spec.n && hamming(old.seq, spec.seq) < 3)) return false;
+  if (recent.some((old) => old.n === spec.n && hamming(old.seq, spec.seq) < 3))
+    return false;
   const yesterday = history[history.length - 1];
-  if (yesterday && spec.clues.length > 0 && clueSignature(yesterday) === clueSignature(spec)) {
+  if (
+    yesterday &&
+    spec.clues.length > 0 &&
+    clueSignature(yesterday) === clueSignature(spec)
+  ) {
     return false;
   }
-  return !history.slice(-2).some((old) => layoutSignature(old) === layoutSignature(spec));
+  return !history
+    .slice(-2)
+    .some((old) => layoutSignature(old) === layoutSignature(spec));
 };
 
 // ---------- Public API ----------
@@ -209,8 +288,15 @@ export type GeneratedDay = {
   validation: Validation;
 };
 
-const distanceToWindow = (value: number, window: readonly [number, number]): number =>
-  value < window[0] ? window[0] - value : value > window[1] ? value - window[1] : 0;
+const distanceToWindow = (
+  value: number,
+  window: readonly [number, number]
+): number =>
+  value < window[0]
+    ? window[0] - value
+    : value > window[1]
+      ? value - window[1]
+      : 0;
 
 export const generateDay = (
   date: string,
@@ -225,12 +311,19 @@ export const generateDay = (
   let best: GeneratedDay | null = null;
   let bestDistance = Number.POSITIVE_INFINITY;
   let valid = 0;
-  for (let attempt = 0; attempt < wanted * 400 && valid < wanted; attempt += 1) {
+  for (
+    let attempt = 0;
+    attempt < wanted * 400 && valid < wanted;
+    attempt += 1
+  ) {
     const n = randInt(rng, plan.rings[0], plan.rings[1]);
     const seq = sampleSequence(rng, n);
     const bands = placeBands(rng, n, plan);
     if (!bands) continue;
-    for (const index of shuffled(rng, bands.map((_, i) => i)).slice(0, plan.countlessBands)) {
+    for (const index of shuffled(
+      rng,
+      bands.map((_, i) => i)
+    ).slice(0, plan.countlessBands)) {
       const band = bands[index];
       if (band) band.showCount = false;
     }
@@ -253,10 +346,17 @@ export const generateDay = (
 };
 
 /** Generate consecutive days, each one checked for variety against the previous ones. */
-export const generateSeries = (startDate: string, days: number): GeneratedDay[] => {
+export const generateSeries = (
+  startDate: string,
+  days: number
+): GeneratedDay[] => {
   const out: GeneratedDay[] = [];
   for (let k = 0; k < days; k += 1) {
-    out.push(generateDay(addDays(startDate, k), { history: out.map((day) => day.spec) }));
+    out.push(
+      generateDay(addDays(startDate, k), {
+        history: out.map((day) => day.spec),
+      })
+    );
   }
   return out;
 };
