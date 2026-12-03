@@ -82,6 +82,12 @@ export type GameProps = {
 };
 
 const BAND_NAMES = ['A', 'B', 'C', 'D'];
+/** Minimum space between the facing arm tips of the two flakes. */
+const FLAKE_GAP = 24;
+/** Largest flake radius (168 px across), so wide phones keep their gap. */
+const FLAKE_MAX_RADIUS = 84;
+/** Vertical room around the flakes: sky above, labels below. */
+const FLAKE_FRAME = 36;
 const BLOOM_MS = 260;
 const CELEBRATE_MS = 1800;
 
@@ -353,7 +359,6 @@ export const Game = ({
   const panelPad = 8;
   const gap = 3;
   const roomy = height >= 420;
-  const rowGap = roomy ? 7 : 4;
   const cell = Math.max(
     14,
     Math.min(
@@ -370,22 +375,46 @@ export const Game = ({
   const footerHeight = showFooter ? footerMeasured || (roomy ? 180 : 96) : 48;
   const rows =
     4 + (showLegend ? 1 : 0) + (noteLines > 0 ? 1 : 0) + (showFooter ? 0 : 1);
-  const fixed =
+  const content =
     16 +
     26 +
     (showLegend ? 16 : 0) +
     (16 + cell + panelPad * 2 - 1) +
     (hint ? 40 : 24 * noteLines) +
     (showFooter ? 0 : statusHeight) +
-    footerHeight +
-    rowGap * (rows - 1);
-  // Flakes sit side by side, as large as the width allows; spare height
-  // becomes night sky around them.
-  const widthRadius = (width - padding * 2) / 4 / 0.93;
+    footerHeight;
+  // Flakes sit side by side. With the top arm vertical, a flake spans about
+  // 0.93 × its radius sideways; keep at least FLAKE_GAP px between the facing
+  // tips and cap the size so wide phones do not crowd them.
+  const cssWidth = width - padding * 2;
+  const widthRadius = Math.min(
+    FLAKE_MAX_RADIUS,
+    (cssWidth / 4 - FLAKE_GAP / 2) / 0.93
+  );
+  // Flakes + labels, snug: 12 px of sky above, labels 6 px under the tips.
+  const canvasWanted = Math.round(widthRadius * 2 + FLAKE_FRAME);
+  // Spare height (tall posts on narrow phones) loosens the rows evenly
+  // instead of leaving one empty band.
+  const baseGap = roomy ? 7 : 4;
+  const spare = height - content - canvasWanted - baseGap * (rows - 1);
+  const rowGap = roomy
+    ? Math.min(13, baseGap + Math.max(0, Math.floor(spare / (rows + 1))))
+    : baseGap;
+  const fixed = content + rowGap * (rows - 1);
   const canvasHeight = Math.max(
     64,
-    Math.min(Math.round(widthRadius * 2 + 90), 460, height - fixed)
+    Math.min(canvasWanted, 460, height - fixed)
   );
+  // The same geometry is used by the canvas and the "Twin!" mark.
+  const flakeRadius = Math.max(
+    20,
+    Math.min((canvasHeight - FLAKE_FRAME) / 2, widthRadius)
+  );
+  // Centred block: 12 px of sky, the flakes, then their labels.
+  const flakeCy =
+    Math.max(0, (canvasHeight - (2 * flakeRadius + FLAKE_FRAME)) / 2) +
+    12 +
+    flakeRadius;
 
   const answerGlyphs = answer ? glyphsOf(answer, flake.rings) : null;
   const targetCells: Cell[] = flake.rings.map((glyph, i) =>
@@ -451,7 +480,6 @@ export const Game = ({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const cssWidth = width - padding * 2;
     const ctx = prepareCanvas(canvas, cssWidth, canvasHeight);
     if (!ctx) return;
     const theme = NIGHT_THEME;
@@ -512,14 +540,9 @@ export const Game = ({
       ctx.restore();
     };
 
-    // Today's flake and yours, side by side on every screen. With the top arm
-    // vertical, a flake spans only about 0.93 × its radius sideways (the arms
-    // lean at 30°), so each flake can grow beyond a quarter of the width.
-    const radius = Math.max(
-      20,
-      Math.min((canvasHeight - 14) / 2 - 4, (cssWidth / 4 - 2) / 0.93)
-    );
-    const cy = (canvasHeight - 14) / 2;
+    // Today's flake and yours, side by side on every screen (see layout).
+    const radius = flakeRadius;
+    const cy = flakeCy;
     drawFlake(ctx, {
       rings: toRings(targetCells),
       slots: n,
@@ -554,13 +577,15 @@ export const Game = ({
       lastGrowth: eased,
       growRing: bloom ? bloom.ring : -1,
       ...(answer ? {} : { accentRings: decided }),
+      ...(activeRing === undefined ? {} : { focusRing: activeRing }),
       glow,
       prism,
       theme,
     });
     sparkles((cssWidth * 3) / 4, cy, radius);
-    label('TODAY', cssWidth / 4, canvasHeight - 6, 'center', theme.ice);
-    label('YOURS', (cssWidth * 3) / 4, canvasHeight - 6, 'center', theme.ice);
+    const labelY = Math.min(canvasHeight - 6, cy + radius + 12);
+    label('TODAY', cssWidth / 4, labelY, 'center', theme.ice);
+    label('YOURS', (cssWidth * 3) / 4, labelY, 'center', theme.ice);
   });
 
   // ---------- Render ----------
@@ -732,7 +757,7 @@ export const Game = ({
 
       {showLegend && (
         <div style={{ height: 16 }}>
-          <AirLegend compact={width < 330} />
+          <AirLegend compact={width < 350} />
         </div>
       )}
 
@@ -882,7 +907,7 @@ export const Game = ({
         <div
           className="tf-twin-mark"
           style={{
-            top: 38 + canvasHeight / 2 - 24,
+            top: 8 + 26 + rowGap + flakeCy - 24,
             fontSize: 40,
             lineHeight: '48px',
           }}

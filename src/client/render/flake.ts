@@ -59,6 +59,8 @@ export type FlakeDrawOptions = {
   growRing?: number;
   /** Rings drawn in the accent colour (the player's own choices). */
   accentRings?: ReadonlySet<number>;
+  /** The ring being chosen: a fine glowing circle at its radius. */
+  focusRing?: number;
   /** 0..1: extra glow (celebration). */
   glow?: number;
   /** 0..1 progress of the prismatic sweep along the arms (celebration only). */
@@ -418,6 +420,21 @@ export const drawFlake = (
         theme.seed
       );
     }
+    ctx.restore();
+  }
+
+  // The ring the player is choosing: a crisp reticle around the crystal.
+  if (options.focusRing !== undefined && options.focusRing >= 0) {
+    const r = seedRadius + (options.focusRing + 0.55) * w;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = 'rgba(105, 188, 235, 0.95)';
+    ctx.shadowBlur = 8;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   }
 

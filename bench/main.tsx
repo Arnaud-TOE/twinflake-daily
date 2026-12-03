@@ -26,7 +26,7 @@ const DAY_NAMES = [
   'Friday',
   'Saturday',
 ];
-const WIDTHS = [288, 360, 600, 880];
+const WIDTHS = [320, 360, 390, 430, 600, 880];
 const HEIGHTS = [320, 512, 720];
 const FIRST_DAY = '2026-12-01';
 

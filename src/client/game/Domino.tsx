@@ -46,7 +46,7 @@ export const AirLegend = ({ compact }: AirLegendProps) => (
       className="tf-legend-domino"
       aria-label="Each ring: left half is the ring before, right half is this ring"
     >
-      <span>{compact ? '◂ before' : '◂ ring before'}</span>
+      <span>{compact ? '◂ prev' : '◂ ring before'}</span>
       <span>{compact ? 'this ▸' : 'this ring ▸'}</span>
     </span>
   </div>
