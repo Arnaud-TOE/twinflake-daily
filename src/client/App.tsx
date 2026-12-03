@@ -10,6 +10,7 @@ import type {
 import type { Air } from '../shared/puzzle/model.ts';
 import { Game, type SubmitMeta, type TryResult } from './game/Game.tsx';
 import { ResultFooter } from './game/ResultFooter.tsx';
+import { setCrowd } from './game/crowd.ts';
 import { SeedTutorial } from './game/SeedTutorial.tsx';
 
 const SEED_KEY = 'tf:seed:v1';
@@ -148,6 +149,12 @@ export const App = () => {
     }
   }, []);
   const height = useViewportHeight();
+
+  // Every player who finished today drifts in the sky as a crystal.
+  const players = stats?.players ?? 0;
+  useEffect(() => {
+    setCrowd(players);
+  }, [players]);
 
   const [reloadKey, setReloadKey] = useState(0);
 

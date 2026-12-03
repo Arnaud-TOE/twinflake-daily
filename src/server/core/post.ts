@@ -1,6 +1,7 @@
 import { reddit } from '@devvit/web/server';
 
 import { puzzleTitle } from '../../shared/puzzle/calendar.ts';
+import { snowfallText } from '../../shared/snowfall.ts';
 import {
   claimDayPost,
   officialPostId,
@@ -26,9 +27,7 @@ export const ensureThread = async (
   if (known && isCommentId(known)) return known;
   const comment = await reddit.submitComment({
     id: postId,
-    text:
-      '❄ **Today’s snowfall.** Play the flake above, then tap **Share** to post your ' +
-      'spoiler-free result here. Only frosted rings are shown: 🧊 right, ⬛ wrong.',
+    text: snowfallText(null),
   });
   try {
     await comment.distinguish(true);
@@ -37,6 +36,18 @@ export const ensureThread = async (
   }
   await setThreadComment(postId, comment.id);
   return comment.id;
+};
+
+/** Rewrite a post's pinned comment with the day's numbers. */
+export const refreshThread = async (
+  postId: `t3_${string}`,
+  text: string
+): Promise<boolean> => {
+  const known = await threadCommentId(postId);
+  if (!known || !isCommentId(known)) return false;
+  const comment = await reddit.getCommentById(known);
+  await comment.edit({ text });
+  return true;
 };
 
 /** Create a Twinflake post for a given day (no idempotency: use ensureDailyPost). */

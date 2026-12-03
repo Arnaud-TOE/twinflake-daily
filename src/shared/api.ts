@@ -15,6 +15,11 @@ export type DayStats = {
   twins: [number, number, number];
   /** "What cracked it?" answers so far. */
   cracked: CrackCounts;
+  /**
+   * First tries: how many players made one, and how many of them had at
+   * least one wrong ring in each band (A, B, C...).
+   */
+  firstTries: { players: number; missedByBand: number[] };
 };
 
 export type MyDay = {

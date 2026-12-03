@@ -9,6 +9,8 @@
  *   tf:stats:{date}     hash   players, t1, t2, t3
  *   tf:rank:{date}      zset   userId -> tries * 1e7 + elapsedMs (lower is better)
  *   tf:cracked:{date}   hash   n:{clue} -> count, u:{userId} -> clue ("What cracked it?")
+ *   tf:first:{date}     hash   players, b0, b1... (first tries with a wrong ring in band i)
+ *   tf:thread:dirty     hash   date -> "1" when the pinned comment needs a refresh
  */
 
 import { redis } from '@devvit/web/server';
@@ -29,6 +31,8 @@ import type { FlakeSpec } from '../../shared/puzzle/types.ts';
 export const MAX_TRIES = 3;
 const DAY_TTL_SECONDS = 120 * 24 * 3600;
 const MAX_ELAPSED_MS = 9_999_999;
+/** Rank score = tries * RANK_TRIES + elapsed ms (lower is better). */
+const RANK_TRIES = 10_000_000;
 
 const KEYS = {
   posts: 'tf:posts',
@@ -38,6 +42,8 @@ const KEYS = {
   stats: (date: string) => `tf:stats:${date}`,
   rank: (date: string) => `tf:rank:${date}`,
   cracked: (date: string) => `tf:cracked:${date}`,
+  first: (date: string) => `tf:first:${date}`,
+  threadDirty: 'tf:thread:dirty',
   user: (userId: string) => `tf:user:${userId}`,
   /** postId -> id of the pinned "share your flake here" comment. */
   thread: 'tf:thread',
@@ -131,10 +137,15 @@ const int = (v: string | undefined): number =>
   v ? Number.parseInt(v, 10) || 0 : 0;
 
 export const readStats = async (date: string): Promise<DayStats> => {
-  const [h, c] = await Promise.all([
+  const [h, c, f] = await Promise.all([
     redis.hGetAll(KEYS.stats(date)),
     redis.hGetAll(KEYS.cracked(date)),
+    redis.hGetAll(KEYS.first(date)),
   ]);
+  const bands = Object.keys(f).filter((k) => /^b\d+$/.test(k)).length;
+  const missedByBand = Array.from({ length: bands }, (_, i) =>
+    Math.max(0, int(f[`b${i}`]))
+  );
   const n = (key: CrackKey): number => Math.max(0, int(c[`n:${key}`]));
   const cracked: CrackCounts = {
     leak: n('leak'),
@@ -146,8 +157,35 @@ export const readStats = async (date: string): Promise<DayStats> => {
     players: int(h.players),
     twins: [int(h.t1), int(h.t2), int(h.t3)],
     cracked,
+    firstTries: { players: int(f.players), missedByBand },
   };
 };
+
+/**
+ * Counts a player's first try of the day: which bands had a wrong ring.
+ * Every band gets a field (0 or more) so the number of bands is known.
+ */
+export const recordFirstTry = async (
+  date: string,
+  wrongByBand: readonly number[]
+): Promise<void> => {
+  await Promise.all([
+    redis.hIncrBy(KEYS.first(date), 'players', 1),
+    ...wrongByBand.map((wrong, i) =>
+      redis.hIncrBy(KEYS.first(date), `b${i}`, wrong > 0 ? 1 : 0)
+    ),
+    redis.expire(KEYS.first(date), DAY_TTL_SECONDS),
+  ]);
+};
+
+/** Asks the scheduler to refresh that day's pinned comment. */
+export const markThreadDirty = async (date: string): Promise<void> => {
+  await redis.hSet(KEYS.threadDirty, { [date]: '1' });
+};
+
+/** True once per change: clears the flag it reports. */
+export const takeThreadDirty = async (date: string): Promise<boolean> =>
+  (await redis.hDel(KEYS.threadDirty, [date])) > 0;
 
 /** The clue this player said cracked the day's flake, if they answered. */
 export const myCrack = async (
@@ -252,7 +290,7 @@ export const recordTry = async (
       writes.push(
         redis.zAdd(KEYS.rank(date), {
           member: userId,
-          score: play.tries.length * 10_000_000 + play.elapsedMs,
+          score: play.tries.length * RANK_TRIES + play.elapsedMs,
         })
       );
       writes.push(redis.expire(KEYS.rank(date), DAY_TTL_SECONDS));

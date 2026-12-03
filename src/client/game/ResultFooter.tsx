@@ -1,4 +1,4 @@
-import { context, showToast } from '@devvit/web/client';
+import { context, showForm, showToast } from '@devvit/web/client';
 import { useEffect, useState } from 'react';
 
 import type { DayStats, MyDay } from '../../shared/api.ts';
@@ -11,6 +11,7 @@ import {
   type CrackCounts,
   type CrackKey,
 } from '../../shared/cracked.ts';
+import { troubleSpot } from '../../shared/snowfall.ts';
 
 const isErrorBody = (
   value: unknown
@@ -144,6 +145,9 @@ export const ResultFooter = ({
   ].filter((fact): fact is string => fact !== null);
 
   const crackKeys = CRACK_KEYS.filter((key) => key !== 'note' || hasNotes);
+  // The day's trouble spot, once enough people tried (a talking point).
+  const trouble = troubleSpot(stats, 5);
+  const others = Math.max(0, stats.players - 1);
   const top = topCrack(counts);
 
   const answer = async (key: CrackKey): Promise<void> => {
@@ -168,9 +172,41 @@ export const ResultFooter = ({
     }
   };
 
+  /**
+   * Reddit's own form asks for an optional line on how the player solved it:
+   * the comment then starts a conversation, not just a score.
+   */
+  const askNote = async (): Promise<string | null | 'cancel'> => {
+    try {
+      const res = await showForm({
+        title: 'Share your flake',
+        description:
+          'Your spoiler-free grid goes under today’s snowfall. Add one line on how you solved it, if you like.',
+        acceptLabel: 'Share',
+        fields: [
+          {
+            type: 'string',
+            name: 'note',
+            label: 'How did you crack it? (optional)',
+            helpText:
+              'Shown as a spoiler. Example: the cap after band A gave it away.',
+          },
+        ],
+      });
+      if (res.action === 'CANCELED') return 'cancel';
+      const value: unknown = res.values.note;
+      return typeof value === 'string' ? value : null;
+    } catch {
+      // No form outside Reddit (local bench): share without a note.
+      return null;
+    }
+  };
+
   const share = async (): Promise<void> => {
+    const note = await askNote();
+    if (note === 'cancel') return;
     setBusy('share');
-    const res = await postJson('/api/share');
+    const res = await postJson('/api/share', { note });
     setBusy(null);
     if (res.ok) {
       onShared();
@@ -220,11 +256,19 @@ export const ResultFooter = ({
         </span>
         {!compact && (
           <span className="tf-muted text-[12px] font-semibold whitespace-nowrap">
-            {twinIn ? 'Today’s flake, grown' : 'The frost has thawed'}
+            {others > 0
+              ? `❄ you + ${others} in today’s sky`
+              : 'First crystal in today’s sky'}
           </span>
         )}
       </div>
       <div className="tf-result-facts truncate">{facts.join(' · ')}</div>
+      {trouble && !compact && (
+        <div className="tf-result-trouble truncate">
+          Band {trouble.band} tripped up {trouble.percent}% of players on their
+          first try.
+        </div>
+      )}
       {me.loggedIn && !compact && (
         <div className="tf-cracked" aria-label="What cracked it?">
           {crack === null ? (

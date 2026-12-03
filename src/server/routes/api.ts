@@ -23,13 +23,14 @@ import {
 import { explain } from '../../shared/puzzle/explain.ts';
 import { feedbackFor, isValidAttempt } from '../../shared/puzzle/feedback.ts';
 import { publicOf } from '../../shared/puzzle/rules.ts';
-import { shareText } from '../../shared/share.ts';
+import { cleanNote, shareText } from '../../shared/share.ts';
 import { applyDay, liveStreak, type StreakState } from '../../shared/streak.ts';
 import {
   MAX_TRIES,
   claimShare,
   decodeAttempt,
   hasShared,
+  markThreadDirty,
   myCrack,
   myDay,
   postDate,
@@ -38,6 +39,7 @@ import {
   readStats,
   readStreak,
   recordTry,
+  recordFirstTry,
   releaseShare,
   rememberPost,
   saveStreak,
@@ -179,24 +181,33 @@ api.post('/try', async (c) => {
       });
     }
 
-    const recorded = await recordTry(
-      day.spec,
-      date,
-      userId,
-      attempt,
-      elapsedMs
-    );
+    const [recorded, username] = await Promise.all([
+      recordTry(day.spec, date, userId, attempt, elapsedMs),
+      reddit.getCurrentUsername(),
+    ]);
     t.mark('record');
     if (!recorded.ok)
       return c.json(error('You already finished today’s flake.'), 409);
+    // The day's trouble spot: which bands people miss on their first try.
+    const firstTry =
+      recorded.play.tries.length === 1
+        ? recordFirstTry(
+            date,
+            recorded.feedback.bands.map((band) => band.wrong)
+          )
+        : Promise.resolve();
+    // The pinned comment shows the day's numbers once someone finishes.
+    await Promise.all([
+      firstTry,
+      recorded.play.done ? markThreadDirty(date) : Promise.resolve(),
+    ]);
     // A finished daily (played on its own day) extends the streak.
     let streak = await readStreak(userId);
     if (recorded.play.done && date === todayUtc()) {
       streak = applyDay(streak, date).state;
       await saveStreak(userId, streak);
     }
-    const [username, stats, rank, shared, cracked] = await Promise.all([
-      reddit.getCurrentUsername(),
+    const [stats, rank, shared, cracked] = await Promise.all([
       readStats(date),
       recorded.play.done ? rankOf(date, userId) : Promise.resolve(null),
       hasShared(userId, date),
@@ -255,6 +266,16 @@ api.post('/share', async (c) => {
   const { userId, postId } = context;
   if (!userId || !postId)
     return c.json(error('Log in to share your result.'), 401);
+  let note: string | null = null;
+  try {
+    const body: unknown = await c.req.json();
+    note =
+      typeof body === 'object' && body !== null && 'note' in body
+        ? cleanNote(body.note)
+        : null;
+  } catch {
+    // No body: share without a note.
+  }
   const date = await resolveDate();
   try {
     const day = dayFor(date);
@@ -282,6 +303,7 @@ api.post('/share', async (c) => {
         streak: liveStreak(streak, todayUtc()),
         username: username ?? 'someone',
         crackedWith: cracked ? CRACK_PHRASE[cracked] : null,
+        note,
       });
       await reddit.submitComment({ id: threadId, text, runAs: 'USER' });
       console.log(`[share] ok ${date}`);
@@ -344,7 +366,7 @@ api.post('/cracked', async (c) => {
     const date = await resolveDate();
     const play = await readPlay(date, userId);
     if (!play?.done) return c.json(error('Finish today’s flake first.'), 400);
-    await setCrack(date, userId, key);
+    if (await setCrack(date, userId, key)) await markThreadDirty(date);
     const [stats, cracked] = await Promise.all([
       readStats(date),
       myCrack(date, userId),

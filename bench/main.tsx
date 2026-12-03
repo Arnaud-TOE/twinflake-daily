@@ -11,6 +11,7 @@ import {
 import { ResultFooter } from '../src/client/game/ResultFooter.tsx';
 import { SeedTutorial } from '../src/client/game/SeedTutorial.tsx';
 import { Sky } from '../src/client/game/Sky.tsx';
+import { setCrowd } from '../src/client/game/crowd.ts';
 import { feedbackFor } from '../src/shared/puzzle/feedback.ts';
 import { addDays, generateDay } from '../src/shared/puzzle/generate.ts';
 import { toSeq, type Air } from '../src/shared/puzzle/model.ts';
@@ -147,6 +148,7 @@ const Bench = () => {
                   players: 12,
                   twins: [3, 5, 2],
                   cracked: { leak: 6, count: 3, note: 1, luck: 1 },
+                  firstTries: { players: 12, missedByBand: [4, 9] },
                 }}
                 compact={height < 420}
                 hasNotes={flake.clues.length > 0}
@@ -180,6 +182,8 @@ const Bench = () => {
 
 const toMaskOf = (seq: readonly Air[]): number =>
   seq.reduce<number>((m, a, i) => m | (a << i), 0);
+
+setCrowd(12);
 
 const root = document.getElementById('root');
 if (root) {

@@ -819,3 +819,11 @@ body {
 .tf-legend-domino > span + span {
   border-left: 1px solid rgba(234, 242, 251, 0.4);
 }
+
+/* The day's trouble spot: a talking point for the comments. */
+.tf-result-trouble {
+  margin-top: -3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tf-muted);
+}

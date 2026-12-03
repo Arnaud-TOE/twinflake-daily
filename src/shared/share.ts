@@ -17,6 +17,25 @@ export type ShareInput = {
   username: string;
   /** "What cracked it?" phrase, e.g. "the ring after the frost". */
   crackedWith?: string | null;
+  /** The player's own line on how they solved it (already cleaned). */
+  note?: string | null;
+};
+
+export const NOTE_MAX = 140;
+
+/**
+ * A player's one-line note, made safe for a comment: one line, no spoiler
+ * markers of its own, at most NOTE_MAX characters. Empty means no note.
+ */
+export const cleanNote = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null;
+  const text = raw
+    .replace(/\s+/g, ' ')
+    .replace(/>!|!</g, '')
+    .trim()
+    .slice(0, NOTE_MAX)
+    .trim();
+  return text.length > 0 ? text : null;
 };
 
 export const shareText = (input: ShareInput): string => {
@@ -43,6 +62,8 @@ export const shareText = (input: ShareInput): string => {
     rows.join('  \n'),
     '',
     ...(input.crackedWith ? [`Cracked it with ${input.crackedWith}.`, ''] : []),
+    // The note may hint at the answer: hidden behind a spoiler tag.
+    ...(input.note ? [`💬 >!${input.note}!<`, ''] : []),
     footer,
   ].join('\n');
 };

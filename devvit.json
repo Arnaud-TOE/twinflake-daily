@@ -64,6 +64,10 @@
       "daily-post": {
         "endpoint": "/internal/cron/daily-post",
         "cron": "0 0 * * *"
+      },
+      "snowfall": {
+        "endpoint": "/internal/cron/snowfall",
+        "cron": "*/10 * * * *"
       }
     }
   },
