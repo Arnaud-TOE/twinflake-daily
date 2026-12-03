@@ -17,6 +17,9 @@
   --tf-muted: #9aa8c4;
   --tf-ice: #56b4e9;
   --tf-amber: #e69f00;
+  --tf-humid: #69bceb;
+  --tf-dry: #e6b85c;
+  --tf-text-strong: #e2e8f0;
   --tf-glass: rgba(234, 242, 251, 0.06);
   --tf-glass-strong: rgba(234, 242, 251, 0.1);
   --tf-edge: rgba(234, 242, 251, 0.14);
@@ -262,38 +265,106 @@ body {
   outline-offset: 2px;
 }
 
-/* ---------- Ring strips ---------- */
+/* ---------- The ring chain (dominoes) ---------- */
 
-.tf-cell {
+/*
+ * Each ring is a domino: left half = air of the ring before, right half = air
+ * of this ring. Humid is ice blue with a fine dew texture, dry is frost gold:
+ * the two read apart by colour, by texture and by the words on the buttons.
+ */
+.tf-air-h {
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.32) 0.7px, transparent 1.1px) 0 0 /
+      5px 5px,
+    linear-gradient(
+      180deg,
+      rgba(105, 188, 235, 0.78),
+      rgba(105, 188, 235, 0.5)
+    );
+}
+
+.tf-air-d {
+  background: linear-gradient(
+    180deg,
+    rgba(230, 184, 92, 0.8),
+    rgba(230, 184, 92, 0.52)
+  );
+}
+
+.tf-air-x {
+  background: rgba(170, 195, 220, 0.07);
+}
+
+.tf-domino {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex: none;
   border-radius: 7px;
-  color: var(--tf-frost);
-  transition:
-    transform 140ms ease-out,
-    background 160ms ease-out;
+  overflow: hidden;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: transform 140ms ease-out;
 }
 
-.tf-cell-frost {
-  background: rgba(170, 195, 220, 0.1);
+.tf-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
 }
 
-.tf-cell-mine {
-  color: var(--tf-ice);
+.tf-half-l {
+  left: 0;
 }
 
-.tf-cell-pick {
+.tf-half-r {
+  right: 0;
+}
+
+/* The seam between the two airs of one ring. */
+.tf-domino::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 0.5px);
+  top: 3px;
+  bottom: 3px;
+  width: 1px;
+  background: rgba(5, 8, 15, 0.5);
+}
+
+.tf-domino-icon {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  filter: drop-shadow(0 1px 1.5px rgba(5, 8, 15, 0.85));
+}
+
+/* A ring that was under frost: the player's own decision, framed in rime. */
+.tf-domino-frost::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  z-index: 2;
+  border: 1.5px dashed rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.tf-domino-pick {
   cursor: pointer;
 }
 
-.tf-cell-active {
-  outline: 2px solid var(--tf-ice);
+.tf-domino-active {
+  outline: 2px solid #ffffff;
   outline-offset: 1px;
-  box-shadow: 0 0 14px rgba(86, 180, 233, 0.55);
+  box-shadow:
+    0 0 0 3px rgba(105, 188, 235, 0.35),
+    0 0 16px rgba(105, 188, 235, 0.6);
 }
 
-.tf-cell-pop {
+.tf-domino-pop {
   animation: tf-pop 260ms cubic-bezier(0.2, 0.9, 0.3, 1.25);
 }
 
@@ -306,10 +377,119 @@ body {
   }
 }
 
+/* Two touching halves that disagree: the crystal cracks. */
+.tf-crack {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #ff6b6b;
+  box-shadow:
+    0 0 6px rgba(255, 107, 107, 0.95),
+    0 0 14px rgba(255, 107, 107, 0.6);
+  z-index: 2;
+  pointer-events: none;
+  animation: tf-crack-in 320ms ease-out both;
+}
+
+@keyframes tf-crack-in {
+  0% {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+  60% {
+    transform: scaleY(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+
 .tf-band-label {
-  color: var(--tf-muted);
+  color: var(--tf-text-strong);
+  font-weight: 650;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+}
+
+/* Colour key under the flakes. */
+.tf-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
   font-weight: 600;
+  color: var(--tf-text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.tf-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tf-legend-rule {
+  color: var(--tf-muted);
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* Weather notes: readable, in a frosted pill. */
+.tf-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(234, 242, 251, 0.07);
+  border: 1px solid rgba(234, 242, 251, 0.1);
+  color: var(--tf-text-strong);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tf-note-hint {
+  height: 40px;
+  border-radius: 12px;
+  padding: 0 12px;
+  white-space: normal;
+  line-height: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  border-color: rgba(105, 188, 235, 0.45);
+  background: rgba(105, 188, 235, 0.12);
+}
+
+.tf-tries {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--tf-edge);
+  background: var(--tf-glass);
+  font-size: 12px;
+  font-weight: 700;
   letter-spacing: 0.02em;
+  color: var(--tf-text-strong);
+  white-space: nowrap;
 }
 
 /* ---------- Overlays ---------- */
@@ -413,7 +593,8 @@ body {
   .tf-sky::before,
   .tf-pulse,
   .tf-breathe,
-  .tf-cell-pop,
+  .tf-domino-pop,
+  .tf-crack,
   .tf-twin-mark {
     animation: none;
   }
@@ -434,10 +615,10 @@ body {
 .tf-btn-humid {
   background: linear-gradient(
     180deg,
-    rgba(86, 180, 233, 0.32),
-    rgba(86, 180, 233, 0.12)
+    rgba(105, 188, 235, 0.36),
+    rgba(105, 188, 235, 0.12)
   );
-  border-color: rgba(127, 202, 242, 0.55);
+  border-color: rgba(127, 202, 242, 0.6);
   box-shadow:
     inset 0 1px 0 rgba(200, 235, 255, 0.45),
     0 0 18px rgba(86, 180, 233, 0.28),
@@ -447,9 +628,14 @@ body {
 .tf-btn-dry {
   background: linear-gradient(
     180deg,
-    rgba(234, 242, 251, 0.14),
-    rgba(234, 242, 251, 0.05)
+    rgba(230, 184, 92, 0.3),
+    rgba(230, 184, 92, 0.1)
   );
+  border-color: rgba(236, 200, 128, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 200, 0.4),
+    0 0 18px rgba(230, 184, 92, 0.2),
+    0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
 /* ---------- Result card ---------- */
@@ -474,4 +660,64 @@ body {
   font-size: 26px;
   line-height: 1;
   white-space: nowrap;
+}
+
+.tf-result-facts {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--tf-text-strong);
+  letter-spacing: 0.01em;
+}
+
+/* Tomorrow: the countdown and the one-tap join. */
+.tf-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 4px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--tf-edge);
+  background: rgba(234, 242, 251, 0.05);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tf-muted);
+}
+
+.tf-next-time {
+  color: var(--tf-text-strong);
+  font-weight: 700;
+}
+
+.tf-link-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(105, 188, 235, 0.55);
+  background: rgba(105, 188, 235, 0.16);
+  color: #ffffff;
+  font-family: var(--tf-ui);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tf-link-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.tf-link-btn:focus-visible {
+  outline: 2px solid var(--tf-ice);
+  outline-offset: 2px;
+}
+
+/* Two short lines at most for the try feedback. */
+.tf-status {
+  line-height: 17px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }

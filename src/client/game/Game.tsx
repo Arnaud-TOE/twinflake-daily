@@ -32,7 +32,7 @@ import {
   setMuted,
   unlockAudio,
 } from '../audio/sound.ts';
-import { GlyphIcon } from './GlyphIcon.tsx';
+import { AirLegend, DominoFace } from './Domino.tsx';
 import { HelpPanel } from './HelpPanel.tsx';
 import { GLYPH_LABEL } from './glyphLabels.ts';
 
@@ -66,6 +66,15 @@ export type GameProps = {
   /** Shown over the board (e.g. the "why" explanation). */
   overlay?: ReactNode;
   hint?: GameHint | null;
+  /** Status line before the first try (today's invitation). */
+  intro?: string;
+  /**
+   * Show a crack as soon as a frosted ring disagrees with the ring after the
+   * frost (tutorial only). Otherwise cracks appear only after Grow.
+   */
+  liveCracks?: boolean;
+  /** Show the "Try 1/3" counter (hidden in the practice flake). */
+  showTries?: boolean;
   /** Full attempt, with null for frosted rings not decided yet. */
   onAttemptChange?: (attempt: Array<Air | null>) => void;
   onTry?: (result: TryResult, tries: PastTry[]) => void;
@@ -144,6 +153,9 @@ export const Game = ({
   footer,
   overlay,
   hint = null,
+  intro = '',
+  liveCracks = false,
+  showTries = true,
   onAttemptChange,
   onTry,
   submit,
@@ -318,29 +330,43 @@ export const Game = ({
   }, [bloom, celebrate]);
 
   // ---------- Layout ----------
+  // Designed for the tall inline post (about 512 px); still works at 320.
   const padding = 12;
-  const labelWidth = width < 340 ? 36 : 46;
   const panelPad = 8;
+  const gap = 3;
+  const roomy = height >= 420;
+  const rowGap = roomy ? 7 : 4;
   const cell = Math.max(
     14,
     Math.min(
-      30,
-      Math.floor((width - padding * 2 - panelPad * 2 - labelWidth) / n) - 2
+      34,
+      Math.floor((width - padding * 2 - panelPad * 2 + gap) / n) - gap
     )
   );
-  // One line per weather-log clue (at least one line for the hint).
-  const infoLines = hint ? 1 : Math.max(1, flake.clues.length);
+  const unit = cell + gap;
+  const showLegend = roomy || height >= 380;
+  const noteLines = hint ? 1 : flake.clues.length;
+  const showFooter = over && footer !== undefined;
+  const statusHeight = roomy ? 34 : 18;
+  const footerHeight = showFooter ? (roomy ? 148 : 96) : 48;
+  const rows =
+    4 + (showLegend ? 1 : 0) + (noteLines > 0 ? 1 : 0) + (showFooter ? 0 : 1);
   const fixed =
     16 +
     26 +
-    12 +
-    2 * (cell + 6) +
-    panelPad * 2 +
-    18 * infoLines +
-    18 +
-    (over && footer ? 84 : 48) +
-    7 * 4;
-  const canvasHeight = Math.max(64, Math.min(440, height - fixed));
+    (showLegend ? 16 : 0) +
+    (16 + cell + panelPad * 2 - 1) +
+    (hint ? 40 : 24 * noteLines) +
+    (showFooter ? 0 : statusHeight) +
+    footerHeight +
+    rowGap * (rows - 1);
+  // Flakes sit side by side, as large as the width allows; spare height
+  // becomes night sky around them.
+  const widthRadius = (width - padding * 2) / 4 / 0.93;
+  const canvasHeight = Math.max(
+    64,
+    Math.min(Math.round(widthRadius * 2 + 90), 460, height - fixed)
+  );
 
   const answerGlyphs = answer ? glyphsOf(answer, flake.rings) : null;
   const targetCells: Cell[] = flake.rings.map((glyph, i) =>
@@ -352,11 +378,48 @@ export const Game = ({
       ? hidden[Math.min(cursor, hidden.length - 1)]
       : undefined;
 
+  /** The chain: one domino per ring (left = air before, right = own air). */
+  const chain = flake.rings.map((glyph, i) => {
+    if (answer) {
+      const right: Air = answer[i] ?? 0;
+      const left: Air = i === 0 ? 0 : (answer[i - 1] ?? 0);
+      return {
+        left,
+        right,
+        glyph: glyphOf(left, right),
+        frost: glyph === null,
+      };
+    }
+    if (glyph !== null) {
+      const airs = GLYPH_AIRS[glyph];
+      return { left: airs.prev, right: airs.cur, glyph, frost: false };
+    }
+    const right = attempt[i] ?? null;
+    const left: Air | null = i === 0 ? 0 : (attempt[i - 1] ?? null);
+    return { left, right, glyph: mineCells[i] ?? 'rime', frost: true };
+  });
+
+  /**
+   * Seams where the last frosted ring disagrees with the ring after the frost.
+   * They crack after Grow (or at once in the tutorial).
+   */
+  const cracks = answer
+    ? []
+    : flake.rings.flatMap((glyph, i) => {
+        const next = flake.rings[i + 1];
+        const mine = attempt[i];
+        if (glyph !== null || next === null || next === undefined) return [];
+        if (mine === null || mine === undefined) return [];
+        if (mine === GLYPH_AIRS[next].prev) return [];
+        const afterGrow = lastTry !== undefined && lastTry.attempt[i] === mine;
+        return liveCracks || afterGrow ? [i] : [];
+      });
+
   // One label format for every band, chosen so the narrowest band still fits.
   const narrowestBand = Math.min(
     ...flake.bands.map((band) => band.to - band.from + 1)
   );
-  const fullBandLabels = (narrowestBand + 1) * (cell + 2) >= 74;
+  const fullBandLabels = (narrowestBand + 1) * unit >= 84;
   const bandLabel = (b: number, count: number | null): string => {
     const name = BAND_NAMES[b] ?? '?';
     const value = count === null ? '?' : String(count);
@@ -422,8 +485,8 @@ export const Game = ({
     ): void => {
       ctx.save();
       ctx.fillStyle = color;
-      ctx.globalAlpha = 0.75;
-      ctx.font = '650 10px "Figtree Variable", system-ui, sans-serif';
+      ctx.globalAlpha = 0.9;
+      ctx.font = '700 10.5px "Figtree Variable", system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       ctx.textAlign = align;
       ctx.fillText(text, x, y);
@@ -448,6 +511,21 @@ export const Game = ({
       prism,
       theme,
     });
+    if (!over) {
+      // A soft halo: your flake is the one still growing.
+      const halo = ctx.createRadialGradient(
+        (cssWidth * 3) / 4,
+        cy,
+        radius * 0.2,
+        (cssWidth * 3) / 4,
+        cy,
+        radius * 1.15
+      );
+      halo.addColorStop(0, 'rgba(105, 188, 235, 0.16)');
+      halo.addColorStop(1, 'rgba(105, 188, 235, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(cssWidth / 2, 0, cssWidth / 2, canvasHeight);
+    }
     drawFlake(ctx, {
       rings: toRings(mineCells),
       slots: n,
@@ -467,70 +545,62 @@ export const Game = ({
   });
 
   // ---------- Render ----------
-  const stripRow = (
-    label: string,
-    cells: Cell[],
-    aria: string,
-    options: { mine: boolean }
-  ) => (
+  const chainRow = (
     <div
-      className="flex items-center"
-      style={{ height: cell + 6 }}
-      aria-label={aria}
+      className="relative flex"
+      style={{ gap, height: cell }}
+      aria-label="Your flake, ring by ring"
     >
-      <span
-        className="uppercase tf-muted shrink-0"
-        style={{
-          width: labelWidth,
-          fontSize: labelWidth < 46 ? 9 : 10.5,
-          fontWeight: 650,
-          letterSpacing: '0.08em',
-        }}
-      >
-        {label}
-      </span>
-      <div className="flex" style={{ gap: 2 }}>
-        {cells.map((c, i) => {
-          const wasFrost = flake.rings[i] === null;
-          const selectable = options.mine && wasFrost && !over;
-          const active = options.mine && i === activeRing;
-          const decidedHere = options.mine && wasFrost && c !== 'rime';
-          const classes = [
-            'tf-cell',
-            wasFrost && (answer || options.mine) ? 'tf-cell-frost' : '',
-            decidedHere && !answer ? 'tf-cell-mine' : '',
-            decidedHere && bloom?.ring === i ? 'tf-cell-pop' : '',
-            active ? 'tf-cell-active' : '',
-            selectable ? 'tf-cell-pick' : '',
-          ].join(' ');
-          const titleText =
-            c === 'rime'
-              ? 'hidden under frost'
-              : c === 'empty'
-                ? 'not grown yet'
-                : GLYPH_LABEL[c];
-          return (
-            <span
-              key={`${i}-${c}`}
-              className={classes}
-              style={{ width: cell, height: cell }}
-              title={titleText}
-              role={selectable ? 'button' : undefined}
-              aria-label={selectable ? `Choose ring ${i + 1}` : undefined}
-              onClick={
-                selectable
-                  ? () => {
-                      setCursor(hidden.indexOf(i));
-                      setEditing(true);
-                    }
-                  : undefined
-              }
-            >
-              <GlyphIcon glyph={c} size={cell} />
-            </span>
-          );
-        })}
-      </div>
+      {chain.map((ring, i) => {
+        const selectable = ring.frost && !over;
+        const decided = ring.frost && ring.right !== null;
+        const classes = [
+          'tf-domino',
+          ring.frost ? 'tf-domino-frost' : '',
+          selectable ? 'tf-domino-pick' : '',
+          i === activeRing ? 'tf-domino-active' : '',
+          decided && bloom?.ring === i ? 'tf-domino-pop' : '',
+        ].join(' ');
+        const titleText =
+          ring.glyph === 'rime'
+            ? 'Under frost: choose Humid or Dry'
+            : ring.glyph === 'empty'
+              ? 'not grown yet'
+              : GLYPH_LABEL[ring.glyph];
+        return (
+          <span
+            key={`${i}-${ring.glyph}-${ring.left}-${ring.right}`}
+            className={classes}
+            style={{ width: cell, height: cell }}
+            title={titleText}
+            role={selectable ? 'button' : undefined}
+            aria-label={selectable ? `Choose ring ${i + 1}` : titleText}
+            onClick={
+              selectable
+                ? () => {
+                    setCursor(hidden.indexOf(i));
+                    setEditing(true);
+                  }
+                : undefined
+            }
+          >
+            <DominoFace
+              left={ring.left}
+              right={ring.right}
+              glyph={ring.glyph}
+              size={cell}
+            />
+          </span>
+        );
+      })}
+      {cracks.map((i) => (
+        <span
+          key={`crack-${i}`}
+          className="tf-crack"
+          style={{ left: (i + 1) * unit - gap / 2 }}
+          aria-hidden="true"
+        />
+      ))}
     </div>
   );
 
@@ -538,22 +608,18 @@ export const Game = ({
     ? 'Could not reach the server. Tap Grow again.'
     : lastTry
       ? describeFeedback(lastTry.feedback, tries.length)
-      : '';
+      : intro;
   const finalLine =
     over && !won
       ? 'Out of tries. The frost has thawed: see the real flake.'
       : '';
   const editTip =
     lastTry && !over && !changedSinceTry && !editing
-      ? ' Tap a frosted ring to change it.'
+      ? cracks.length > 0
+        ? '. Mend the red crack.'
+        : '. Tap a frosted ring to change it.'
       : '';
-  const logLines = hint
-    ? [hint.text]
-    : flake.clues.length > 0
-      ? flake.clues.map((clue) => `☁ ${clueText(clue)}`)
-      : [
-          'Clear rings are filled in for you. The ring after the frost gives it away.',
-        ];
+  const notes = hint ? [] : flake.clues.map((clue) => clueText(clue));
   const pulse = (which: GameHint['highlight']): string =>
     hint?.highlight === which ? ' tf-pulse' : '';
   const growLabel = busy
@@ -574,7 +640,7 @@ export const Game = ({
     <div
       ref={rootRef}
       className="tf-root relative flex flex-col select-none"
-      style={{ height, padding: `8px ${padding}px`, gap: 4 }}
+      style={{ height, padding: `8px ${padding}px`, gap: rowGap }}
     >
       <header
         className="flex items-center justify-between"
@@ -592,28 +658,14 @@ export const Game = ({
           </span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <div
-            className="flex gap-1"
-            aria-label={`${Math.max(0, maxTries - tries.length)} tries left`}
-          >
-            {Array.from({ length: maxTries }, (_, k) => (
-              <svg
-                key={k}
-                width="11"
-                height="12"
-                viewBox="0 0 11 12"
-                aria-hidden="true"
-              >
-                <path
-                  d="M5.5 0.8 L10 3.4 V8.6 L5.5 11.2 L1 8.6 V3.4 Z"
-                  fill={k < tries.length ? 'var(--tf-frost)' : 'none'}
-                  stroke="var(--tf-frost)"
-                  strokeOpacity="0.7"
-                  strokeWidth="1.2"
-                />
-              </svg>
-            ))}
-          </div>
+          {!over && showTries && (
+            <span
+              className="tf-tries"
+              aria-label={`Try ${Math.min(tries.length + 1, maxTries)} of ${maxTries}`}
+            >
+              Try {Math.min(tries.length + 1, maxTries)}/{maxTries}
+            </span>
+          )}
           <button
             type="button"
             className="tf-icon-btn"
@@ -658,61 +710,64 @@ export const Game = ({
         aria-label="Today's flake and your flake"
       />
 
-      <div
-        className="tf-glass flex flex-col"
-        style={{ padding: `${panelPad - 2}px ${panelPad}px` }}
-      >
-        <div
-          className="flex items-center text-[11px]"
-          style={{ height: 12, paddingLeft: labelWidth }}
-        >
-          <div
-            className="relative"
-            style={{ width: (cell + 2) * n, height: 12 }}
-          >
-            {!answer &&
-              flake.bands.map((band, b) => (
-                <span
-                  key={b}
-                  className="tf-band-label absolute text-center whitespace-nowrap"
-                  style={{
-                    // A label may spill half a cell into the clear ring beside its band.
-                    left: band.from * (cell + 2) - (cell + 2) / 2,
-                    width: (band.to - band.from + 2) * (cell + 2) - 2,
-                  }}
-                >
-                  {bandLabel(b, band.count)}
-                </span>
-              ))}
-          </div>
+      {showLegend && (
+        <div style={{ height: 16 }}>
+          <AirLegend compact={width < 400} />
         </div>
-        {stripRow('Today', targetCells, "Today's flake, ring by ring", {
-          mine: false,
-        })}
-        {stripRow('Yours', mineCells, 'Your flake, ring by ring', {
-          mine: true,
-        })}
-      </div>
+      )}
 
       <div
-        className={`text-[12.5px]${hint ? ' font-semibold' : ' tf-muted'}`}
-        style={{ height: 18 * infoLines }}
-        aria-label="Weather log"
+        className="tf-glass flex flex-col items-center"
+        style={{ padding: `${panelPad - 3}px ${panelPad}px ${panelPad}px` }}
       >
-        {logLines.map((line, i) => (
-          <div key={i} className="truncate" style={{ height: 18 }}>
-            {line}
-          </div>
-        ))}
+        <div className="relative" style={{ width: unit * n - gap, height: 16 }}>
+          {!answer &&
+            flake.bands.map((band, b) => (
+              <span
+                key={b}
+                className="tf-band-label absolute text-center whitespace-nowrap"
+                style={{
+                  // A label may spill half a cell into the clear ring beside its band.
+                  left: band.from * unit - unit / 2,
+                  width: (band.to - band.from + 2) * unit - gap,
+                  lineHeight: '16px',
+                }}
+              >
+                {bandLabel(b, band.count)}
+              </span>
+            ))}
+        </div>
+        {chainRow}
       </div>
 
-      <div
-        className="text-[12.5px] font-semibold truncate"
-        style={{ height: 18 }}
-        aria-live="polite"
-      >
-        {finalLine || `${status}${editTip}`}
-      </div>
+      {(hint || notes.length > 0) && (
+        <div
+          className="flex flex-col"
+          style={{ gap: 2 }}
+          aria-label="Weather log"
+        >
+          {hint ? (
+            <div className="tf-note tf-note-hint">{hint.text}</div>
+          ) : (
+            notes.map((line, i) => (
+              <div key={i} className="tf-note">
+                <span aria-hidden="true">☁</span>
+                <span className="truncate">{line}</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {!(over && footer) && (
+        <div
+          className={`tf-status text-[13px] font-semibold${roomy ? '' : ' truncate'}`}
+          style={{ height: statusHeight, color: 'var(--tf-text-strong)' }}
+          aria-live="polite"
+        >
+          {finalLine || `${status}${editTip}`}
+        </div>
+      )}
 
       {over && footer ? (
         <div className="mt-auto">{footer}</div>

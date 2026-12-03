@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import type {
   ErrorResponse,
   FlairResponse,
+  JoinResponse,
   ShareResponse,
   TodayResponse,
   TryRequest,
@@ -310,5 +311,20 @@ api.post('/flair', async (c) => {
   } catch (err) {
     console.error('POST /api/flair failed', err);
     return c.json(error('Could not set your flair.'), 500);
+  }
+});
+
+/** Explicit "Join" button on the result card: tomorrow's flake in the feed. */
+api.post('/join', async (c) => {
+  const { userId, subredditName } = context;
+  if (!userId || !subredditName)
+    return c.json(error('Log in to join the community.'), 401);
+  try {
+    await reddit.subscribeToCurrentSubreddit();
+    console.log('[join] ok');
+    return c.json<JoinResponse>({ type: 'join', subredditName });
+  } catch (err) {
+    console.error('POST /api/join failed', err);
+    return c.json(error('Could not join. Try again.'), 500);
   }
 });

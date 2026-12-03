@@ -40,6 +40,11 @@ export type FlairResponse = {
   text: string;
 };
 
+export type JoinResponse = {
+  type: 'join';
+  subredditName: string;
+};
+
 export type TodayResponse = {
   type: 'today';
   date: string;

@@ -103,6 +103,14 @@ const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
   </div>
 );
 
+/** Today's invitation, shown before the first try. */
+const introLine = (stats: DayStats): string => {
+  const twins = stats.twins.reduce((a, b) => a + b, 0);
+  return twins === 0
+    ? 'Grow today’s twin · about 2 min · be the first'
+    : `Grow today’s twin · about 2 min · ${twins} grew it`;
+};
+
 /** Best-effort: wake the server (it sleeps when idle) before the player taps Grow. */
 const wakeServer = (): void => {
   void fetch('/api/ping').catch(() => undefined);
@@ -231,12 +239,14 @@ export const App = () => {
       height={height}
       initialTries={me.tries}
       initialAnswer={me.answer}
+      intro={introLine(stats)}
       submit={submit}
       onAttemptChange={onAttemptChange}
       footer={
         <ResultFooter
           me={me}
           stats={stats}
+          compact={height < 420}
           onWhy={() => setShowWhy(true)}
           onShared={() => setMe({ ...me, shared: true })}
         />

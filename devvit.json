@@ -6,9 +6,11 @@
     "entrypoints": {
       "default": {
         "inline": true,
+        "height": "tall",
         "entry": "splash.html"
       },
       "game": {
+        "height": "tall",
         "entry": "game.html"
       }
     }
@@ -23,7 +25,8 @@
       "enable": true,
       "scope": "user",
       "asUser": [
-        "SUBMIT_COMMENT"
+        "SUBMIT_COMMENT",
+        "SUBSCRIBE_TO_SUBREDDIT"
       ]
     }
   },

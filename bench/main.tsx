@@ -9,6 +9,7 @@ import {
   type TryResult,
 } from '../src/client/game/Game.tsx';
 import { ResultFooter } from '../src/client/game/ResultFooter.tsx';
+import { SeedTutorial } from '../src/client/game/SeedTutorial.tsx';
 import { Sky } from '../src/client/game/Sky.tsx';
 import { feedbackFor } from '../src/shared/puzzle/feedback.ts';
 import { addDays, generateDay } from '../src/shared/puzzle/generate.ts';
@@ -25,7 +26,7 @@ const DAY_NAMES = [
   'Saturday',
 ];
 const WIDTHS = [288, 360, 600, 880];
-const HEIGHTS = [320, 520, 720];
+const HEIGHTS = [320, 512, 720];
 const FIRST_DAY = '2026-12-01';
 
 const daysBetween = (a: string, b: string): number =>
@@ -36,7 +37,8 @@ const daysBetween = (a: string, b: string): number =>
 const Bench = () => {
   const [date, setDate] = useState(FIRST_DAY);
   const [width, setWidth] = useState(360);
-  const [height, setHeight] = useState(320);
+  const [height, setHeight] = useState(512);
+  const [tutorial, setTutorial] = useState(false);
   const [debug, setDebug] = useState(false);
   const [pastTries, setPastTries] = useState<PastTry[]>([]);
   const day = useMemo(() => generateDay(date), [date]);
@@ -101,35 +103,53 @@ const Bench = () => {
           />{' '}
           debug
         </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={tutorial}
+            onChange={(e) => setTutorial(e.target.checked)}
+          />{' '}
+          tutorial
+        </label>
       </div>
       <div style={{ width, outline: '1px dashed rgba(127,127,127,0.5)' }}>
-        <Game
-          key={`${date}:${height}`}
-          flake={flake}
-          title={`Twinflake #${number}`}
-          subtitle={DAY_NAMES[day.weekday] ?? ''}
-          height={height}
-          submit={submit}
-          onTry={(_, tries) => setPastTries(tries)}
-          footer={
-            <ResultFooter
-              me={{
-                loggedIn: true,
-                username: 'you',
-                tries: pastTries,
-                done: true,
-                answer: null,
-                why: ['Sample explanation line.'],
-                rank: { position: 1, total: 3 },
-                streak: { current: 5, best: 5, freezes: 1 },
-                shared: false,
-              }}
-              stats={{ players: 3, twins: [1, 1, 0] }}
-              onWhy={() => undefined}
-              onShared={() => undefined}
-            />
-          }
-        />
+        {tutorial ? (
+          <SeedTutorial
+            key={`seed:${height}`}
+            height={height}
+            onDone={() => setTutorial(false)}
+          />
+        ) : (
+          <Game
+            key={`${date}:${height}`}
+            flake={flake}
+            title={`Twinflake #${number}`}
+            subtitle={DAY_NAMES[day.weekday] ?? ''}
+            height={height}
+            intro="Grow today’s twin · about 2 min · 2 grew it"
+            submit={submit}
+            onTry={(_, tries) => setPastTries(tries)}
+            footer={
+              <ResultFooter
+                me={{
+                  loggedIn: true,
+                  username: 'you',
+                  tries: pastTries,
+                  done: true,
+                  answer: null,
+                  why: ['Sample explanation line.'],
+                  rank: { position: 1, total: 3 },
+                  streak: { current: 5, best: 5, freezes: 1 },
+                  shared: false,
+                }}
+                stats={{ players: 3, twins: [1, 1, 0] }}
+                compact={height < 420}
+                onWhy={() => undefined}
+                onShared={() => undefined}
+              />
+            }
+          />
+        )}
       </div>
       {debug && (
         <pre style={{ fontSize: 12, whiteSpace: 'pre-wrap' }}>

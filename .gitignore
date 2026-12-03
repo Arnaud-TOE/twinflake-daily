@@ -7,3 +7,4 @@ dist
 coverage
 .devvit
 bench/*.mp4
+bench/shots/
