@@ -23,11 +23,30 @@ cron.post('/daily-post', async (c) => {
 });
 
 /**
- * Every 10 minutes: if players finished or answered since the last run,
- * rewrite that day's pinned comment with the community's numbers.
+ * Safety net for a skipped midnight run (2026-12-04 got no daily post and no
+ * log line at all): post today's flake if it is still missing.
+ */
+const catchUpDailyPost = async (today: string): Promise<void> => {
+  const now = new Date();
+  // The first minutes belong to the midnight job itself.
+  if (now.getUTCHours() === 0 && now.getUTCMinutes() < 5) return;
+  try {
+    const post = await ensureDailyPost(today);
+    if (post.created)
+      console.log(`Daily post ${post.id} (created: true, catch-up)`);
+  } catch (err) {
+    console.error('Daily post catch-up failed', err);
+  }
+};
+
+/**
+ * Every 10 minutes: make sure today's flake is posted; then, if players
+ * finished or answered since the last run, rewrite that day's pinned comment
+ * with the community's numbers.
  */
 cron.post('/snowfall', async (c) => {
   const today = todayUtc();
+  await catchUpDailyPost(today);
   const refreshed: string[] = [];
   for (const date of [today, addDays(today, -1)]) {
     try {

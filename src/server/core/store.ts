@@ -4,7 +4,7 @@
  *
  *   tf:posts            hash   postId -> date
  *   tf:daypost          hash   date -> postId of that day's official post
- *   tf:daypost:lock     hash   date -> "1" (idempotent creation)
+ *   tf:daypost:lock     hash   date -> "{ms}:{token}" (idempotent creation)
  *   tf:play:{date}      hash   userId -> JSON { tries: ["0110..."], done, elapsedMs }
  *   tf:stats:{date}     hash   players, t1, t2, t3
  *   tf:rank:{date}      zset   userId -> tries * 1e7 + elapsedMs (lower is better)
@@ -83,9 +83,24 @@ export const officialPostId = async (
   date: string
 ): Promise<string | undefined> => redis.hGet(KEYS.dayPost, date);
 
+/** A creation that died mid-way (timeout) must not block its day forever. */
+const DAY_POST_LOCK_STALE_MS = 5 * 60_000;
+
 /** Returns true for exactly one caller per date (triggers may fire twice). */
-export const claimDayPost = async (date: string): Promise<boolean> =>
-  (await redis.hSetNX(KEYS.dayPostLock, date, '1')) === 1;
+export const claimDayPost = async (date: string): Promise<boolean> => {
+  const now = Date.now();
+  const token = `${now}:${Math.random().toString(36).slice(2, 10)}`;
+  if ((await redis.hSetNX(KEYS.dayPostLock, date, token)) === 1) return true;
+  // Older locks hold "1", which reads as stale.
+  const heldSince = Number.parseInt(
+    (await redis.hGet(KEYS.dayPostLock, date)) ?? '0',
+    10
+  );
+  if (now - heldSince < DAY_POST_LOCK_STALE_MS) return false;
+  await redis.hSet(KEYS.dayPostLock, { [date]: token });
+  // Two takers at once: only the last writer goes on.
+  return (await redis.hGet(KEYS.dayPostLock, date)) === token;
+};
 
 export const releaseDayPost = async (date: string): Promise<void> => {
   await redis.hDel(KEYS.dayPostLock, [date]);
