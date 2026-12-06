@@ -244,9 +244,12 @@ export const ResultFooter = ({
         </span>
         {!compact && (
           <span className="tf-muted text-[12px] font-semibold whitespace-nowrap">
-            {others > 0
-              ? `❄ you + ${others} in today’s sky`
-              : 'First crystal in today’s sky'}
+            {/* From 10 players the facts line gives the count: no repeat here. */}
+            {others === 0
+              ? 'First crystal in today’s sky'
+              : crowd
+                ? '❄ Your crystal is in today’s sky'
+                : `❄ you + ${others} in today’s sky`}
           </span>
         )}
       </div>

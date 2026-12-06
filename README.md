@@ -1,60 +1,70 @@
 # Twinflake
 
-**A daily snowflake logic puzzle for Reddit.** Every day a new snowflake falls.
-Part of its story is hidden under frost. Read the shapes it grew, work out the
-weather it lived through, and grow its twin in three tries or fewer.
+**A daily snowflake deduction puzzle, played inline in the Reddit feed.**
+Every day at 00:00 UTC a new snowflake falls. Its shape records the air it grew
+in, but some rings are hidden under frost. Read the clear rings, work out the
+hidden ones, and grow today's twin in three tries.
+
+- Community and demo: [r/Twinflake](https://www.reddit.com/r/Twinflake/) — the
+  demo post is **Twinflake #2 · Wednesday**.
+- App: [developers.reddit.com/apps/twinflake-daily](https://developers.reddit.com/apps/twinflake-daily)
 
 Built with [Devvit Web](https://developers.reddit.com/) for Reddit's
-_Game of the Day_ hackathon. It plays inline in the feed, at 320 px wide or
-larger.
+_Game of the Day_ hackathon. It plays inline from 320 px wide.
 
 ---
 
 ## How to play
 
-A snowflake grows ring by ring, from the centre outwards. Each ring formed in
-**humid** air or **dry** air, and the shape of a ring tells you about two
-things: the air of that ring and the air of the ring before it.
+A snowflake grows ring by ring, from the centre outwards. Each ring grew in
+**humid** air (blue) or **dry** air (gold).
 
-| Shape  | Ring before | This ring |
-| ------ | ----------- | --------- |
-| Branch | dry         | humid     |
-| Fern   | humid       | humid     |
-| Cap    | humid       | dry       |
-| Plate  | dry         | dry       |
+- **Each ring is a domino.** Its left half is the air of the ring before, its
+  right half is its own air, so touching halves always match. The crystal
+  shape says the same thing:
 
-- Clear rings are filled in for you. You only decide the **frosted** rings:
-  Humid or Dry.
-- A frost band shows how many humid rings it hides (`❄ A · 2 humid`).
-- **The trick:** the first visible ring after a frost band gives away the last
-  frosted ring. A fern or a cap means it was humid; a branch or a plate means
-  it was dry.
-- On harder days, ☁ weather notes add facts about the whole flake, for
-  example "Longest dry spell: 3 rings in a row".
-- Tap **Grow ❄** to check. You learn how many rings are wrong in each band,
-  never which ones. Three tries.
+  | Shape  | Ring before | This ring |
+  | ------ | ----------- | --------- |
+  | Branch | dry         | humid     |
+  | Fern   | humid       | humid     |
+  | Cap    | humid       | dry       |
+  | Plate  | dry         | dry       |
 
-The **?** button in the game shows the same rules. The first time you play,
-a short seed flake walks you through one move.
+- Clear rings are filled in for you. You decide only the **frosted** rings:
+  tap **Dry** or **Humid**.
+- A frost band tells how many humid rings it hides (`❄ A · 2 humid`).
+- **The trick:** the first clear ring after a frost band gives away the last
+  frosted ring, because its left half is that ring's air.
+- On harder days, ☁ weather notes add one fact about the whole flake, for
+  example "Longest dry spell: 4 rings in a row".
+- Tap **Grow ❄**. You learn how many rings are wrong in each band, never which
+  ones, and a join that cannot be right cracks in red. Three tries.
+
+The **?** button shows the same rules. On a first visit, a 30-second practice
+flake teaches the trick before the real puzzle.
 
 ## Daily content
 
-- A new puzzle every day at 00:00 UTC, posted automatically by the app's
-  scheduler. Everyone plays the same flake.
+- One new puzzle every day at 00:00 UTC, posted by the app's scheduler.
+  Everyone plays the same flake. If the midnight job is ever missed, a
+  10-minute job notices and creates the day's post.
 - Difficulty follows the week: Monday is gentle (one band, no notes), each day
-  adds rings, bands and notes, and Saturday is the hardest (up to 14 rings,
-  three bands, a band that hides its count, two notes). Sunday is relaxed.
-- Puzzles come from a seeded generator. Each one is checked before it can be
-  posted: a solver proves that it has **exactly one answer** and that it can
-  be reached by reasoning, step by step, with no guessing. The generator also
-  avoids repeating recent days.
+  adds rings, bands and notes, Saturday is the hardest (up to 14 rings and
+  three bands) and Sunday is relaxed.
+- Each puzzle is checked before it is posted: a solver proves that it has
+  **exactly one answer** and that it can be reached by reasoning, step by step,
+  without guessing.
 - After you finish, **Why?** shows the reasoning, one plain sentence per step.
 
-## Made for a community
+## Made for the thread
 
-- **Today's snowfall:** every daily post gets a pinned thread. **Share** adds
-  your result there as a comment that gives nothing away: only the frosted
-  rings, 🧊 for right and ⬛ for wrong, one row per try.
+- **Today's snowfall.** The app pins a comment under every daily post and
+  refreshes it every 10 minutes with the day so far: flakes grown, how many
+  grew a twin, how most people cracked it, and the band that tripped people
+  up. Under 10 players it gives counts ("2 of 4"), not percentages.
+- **Share result** replies there with a result that gives nothing away: only
+  the frosted rings, 🧊 right and ⬛ wrong, one row per try, plus an optional
+  note hidden behind a spoiler tag.
 
   ```text
   Twinflake #3 · Thursday — Twin in 2/3 ❄
@@ -63,22 +73,32 @@ a short seed flake walks you through one move.
   🔥 4-day streak · grown by u/you
   ```
 
-- **Streaks** with a freeze: you earn one freeze every 7 days, which covers a
-  single missed day.
-- **Streak flair** (opt-in): one tap shows `❄ N-day streak` next to your name.
-- **Today's results:** your rank ("2nd of 37"), the number of players and how
-  many grew a twin.
+- **What cracked it?** One tap after you finish (the ring after the frost, a
+  band count, a weather note, or luck). The card then shows what most players
+  answered.
+- **Today's sky.** Everyone who finished today drifts behind the game as a
+  small crystal.
+- **Streaks** with a freeze earned every 7 days, which covers one missed day;
+  opt-in **streak flair**; your rank of the day.
+- **Visit r/Twinflake** from the result card, with a countdown to the next
+  flake.
 
 ## Polish
 
-- A crystal renderer drawn in code (canvas): sectored plates, ferns, dendrite
-  branches and caps, lit like the snow crystal photographs of Ukichiro
-  Nakaya. Your flake grows next to today's flake, ring by ring.
-- A night sky with slow snowfall, frosted-glass panels, a short "Twin!"
-  celebration, soft glass-bell sounds (with a mute switch) and light haptics on
-  phones.
+- Crystals drawn in code on a canvas (plates, ferns, branches and caps), lit
+  like the snow crystal photographs of Ukichiro Nakaya. Your flake grows next
+  to today's flake, ring by ring.
+- A night sky with slow snowfall, a short "Twin!" celebration, soft glass-bell
+  sounds with a mute switch, and light haptics on phones.
 - Keyboard play on desktop (`H`, `D`, `Backspace`, `Enter`), reduced-motion
-  support, and a text description for every ring shape.
+  support, and a text label for every ring.
+
+## Before Reddit reviews the app
+
+Twinflake is not published, so Reddit does not yet let it act as the player:
+
+- shared results are posted by the app account and end with "grown by u/name";
+- the result card opens r/Twinflake instead of subscribing you.
 
 ## For moderators
 
@@ -104,10 +124,13 @@ npm run deploy       # checks, then uploads a new version
 - `src/shared/puzzle/`: the puzzle core (rules, tiered solver, validator,
   generator, explanations), shared by client and server and covered by
   `node:test` unit tests.
-- `src/server/`: Hono routes on Devvit: the daily post scheduler, results,
-  ranks, streaks, sharing and flair, stored in Redis.
+- `src/server/`: Hono routes on Devvit: the daily post scheduler, the pinned
+  snowfall comment, results, ranks, streaks, sharing and flair, stored in
+  Redis.
 - `src/client/`: React UI, canvas renderer, Web Audio sounds.
-- `bench/`: a local page to play any date at phone and desktop sizes.
+- `bench/`: a local page to play any date at phone and desktop sizes, and
+  `brand.html`, which draws the community banner and icon with the game's
+  renderer.
 
 ### Upload fix for slow connections
 
