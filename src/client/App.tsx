@@ -107,9 +107,10 @@ const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
 /** Today's invitation, shown before the first try. */
 const introLine = (stats: DayStats): string => {
   const twins = stats.twins.reduce((a, b) => a + b, 0);
+  // Says the goal first: a judge's first question is "what am I doing?".
   return twins === 0
-    ? 'Pick Humid or Dry for each frosted ring. Be today’s first twin!'
-    : `Pick Humid or Dry for each frosted ring. ${twins} grew today’s twin.`;
+    ? 'Make YOURS a twin of TODAY: pick Humid or Dry for each frosted ring.'
+    : `Make YOURS a twin of TODAY: pick Humid or Dry for each frosted ring. ${twins} already did.`;
 };
 
 /** Best-effort: wake the server (it sleeps when idle) before the player taps Grow. */

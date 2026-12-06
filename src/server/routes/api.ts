@@ -6,7 +6,6 @@ import type {
   CrackedResponse,
   ErrorResponse,
   FlairResponse,
-  JoinResponse,
   ShareResponse,
   TodayResponse,
   TryRequest,
@@ -380,30 +379,5 @@ api.post('/cracked', async (c) => {
   } catch (err) {
     console.error('POST /api/cracked failed', err);
     return c.json(error('Could not save your answer.'), 500);
-  }
-});
-
-/** Explicit "Join" button on the result card: tomorrow's flake in the feed. */
-api.post('/join', async (c) => {
-  const { userId, subredditName } = context;
-  if (!userId || !subredditName)
-    return c.json(error('Log in to join the community.'), 401);
-  try {
-    await reddit.subscribeToCurrentSubreddit();
-    console.log('[join] ok');
-    return c.json<JoinResponse>({ type: 'join', subredditName, joined: true });
-  } catch (err) {
-    // Until Reddit approves the app's user actions, subscribing for the
-    // player is refused: the client sends them to the community's own Join.
-    if (String(err).includes('permission not granted')) {
-      console.log('[join] not approved: opening the community');
-      return c.json<JoinResponse>({
-        type: 'join',
-        subredditName,
-        joined: false,
-      });
-    }
-    console.error('POST /api/join failed', err);
-    return c.json(error('Could not join. Try again.'), 500);
   }
 });

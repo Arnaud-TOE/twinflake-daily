@@ -127,7 +127,7 @@ const Bench = () => {
             title={`Twinflake #${number}`}
             subtitle={DAY_NAMES[day.weekday] ?? ''}
             height={height}
-            intro="Pick Humid or Dry for each frosted ring. 10 grew today’s twin."
+            intro="Make YOURS a twin of TODAY: pick Humid or Dry for each frosted ring. 10 already did."
             submit={submit}
             onTry={(_, tries) => setPastTries(tries)}
             footer={

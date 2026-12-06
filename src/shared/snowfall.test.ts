@@ -33,7 +33,22 @@ describe('pinned snowfall comment', () => {
     assert.ok(text.includes('10 flakes grown'));
     assert.ok(text.includes('80% grew a twin'));
     assert.ok(text.includes('most cracked it with the ring after the frost'));
-    assert.ok(text.includes('band B tripped up 70% on the first try'));
+    assert.ok(
+      text.includes('band B tripped up 70% of players on their first try')
+    );
+  });
+
+  it('gives counts, not percentages, while few people played', () => {
+    const text = snowfallText(
+      stats({
+        players: 1,
+        twins: [1, 0, 0],
+        firstTries: { players: 4, missedByBand: [0, 2] },
+      })
+    );
+    assert.ok(text.includes('1 flake grown · 1 of 1 grew a twin'));
+    assert.ok(text.includes('band B tripped up 2 of 4 players'));
+    assert.ok(!text.includes('%'));
   });
 });
 
@@ -52,7 +67,7 @@ describe('trouble spot', () => {
   it('names the band most often wrong', () => {
     assert.deepEqual(
       troubleSpot(stats({ firstTries: { players: 8, missedByBand: [2, 6] } })),
-      { band: 'B', percent: 75 }
+      { band: 'B', missed: 6, players: 8, percent: 75 }
     );
   });
 });

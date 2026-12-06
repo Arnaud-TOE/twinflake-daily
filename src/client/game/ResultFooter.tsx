@@ -11,7 +11,7 @@ import {
   type CrackCounts,
   type CrackKey,
 } from '../../shared/cracked.ts';
-import { troubleSpot } from '../../shared/snowfall.ts';
+import { portion, troublePhrase, troubleSpot } from '../../shared/snowfall.ts';
 
 const isErrorBody = (
   value: unknown
@@ -52,12 +52,8 @@ const postJson = async (
   }
 };
 
-/** True when /api/join really subscribed the player. */
-const joinedNow = (data: unknown): boolean =>
-  typeof data === 'object' &&
-  data !== null &&
-  'joined' in data &&
-  data.joined === true;
+const capitalize = (text: string): string =>
+  text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Reads the community counts out of a /api/cracked answer. */
 const countsOf = (data: unknown): CrackCounts | null => {
@@ -124,10 +120,7 @@ export const ResultFooter = ({
   onWhy,
   onShared,
 }: FooterProps) => {
-  const [busy, setBusy] = useState<'share' | 'flair' | 'join' | 'crack' | null>(
-    null
-  );
-  const [joined, setJoined] = useState(false);
+  const [busy, setBusy] = useState<'share' | 'flair' | 'crack' | null>(null);
   const [crack, setCrack] = useState<CrackKey | null>(me.cracked);
   const [counts, setCounts] = useState<CrackCounts>(stats.cracked);
   const now = useClock(30_000);
@@ -234,23 +227,6 @@ export const ResultFooter = ({
     );
   };
 
-  const join = async (): Promise<void> => {
-    setBusy('join');
-    const res = await postJson('/api/join');
-    setBusy(null);
-    if (res.ok && joinedNow(res.data)) {
-      setJoined(true);
-      showToast(`Joined r/${sub}: tomorrow’s flake will be in your feed ❄`);
-    } else if (res.ok) {
-      // Reddit did not let the app subscribe for the player: open the
-      // community, where Reddit's own Join button does it in one tap.
-      showToast(`Tap Join on r/${sub} to get tomorrow’s flake ❄`);
-      navigateTo(`https://www.reddit.com/r/${sub}/`);
-    } else {
-      showToast(res.message || 'Could not join. Try again.');
-    }
-  };
-
   return (
     <div className="flex flex-col" style={{ gap: compact ? 5 : 7 }}>
       <div className="flex items-baseline justify-between gap-2">
@@ -277,8 +253,7 @@ export const ResultFooter = ({
       <div className="tf-result-facts truncate">{facts.join(' · ')}</div>
       {trouble && !compact && (
         <div className="tf-result-trouble truncate">
-          Band {trouble.band} tripped up {trouble.percent}% of players on their
-          first try.
+          {capitalize(troublePhrase(trouble))}.
         </div>
       )}
       {me.loggedIn && !compact && (
@@ -303,7 +278,7 @@ export const ResultFooter = ({
           ) : (
             <span className="tf-cracked-line">
               {top && top.total >= 3
-                ? `${top.percent}% cracked it with ${CRACK_PHRASE[top.key]}`
+                ? `${portion(counts[top.key], top.total)} cracked it with ${CRACK_PHRASE[top.key]}`
                 : `You cracked it with ${CRACK_PHRASE[crack]}`}
               {top && top.total >= 3 && top.key !== crack
                 ? ` · you: ${CRACK_PHRASE[crack]}`
@@ -378,20 +353,16 @@ export const ResultFooter = ({
             Next flake in{' '}
             <b className="tf-next-time">{formatWait(untilNextFlake(now))}</b>
           </span>
-          {me.loggedIn && (
-            <button
-              type="button"
-              className="tf-link-btn whitespace-nowrap"
-              onClick={() => void join()}
-              disabled={joined || busy !== null}
-            >
-              {joined
-                ? 'Joined ✓'
-                : busy === 'join'
-                  ? 'Joining…'
-                  : `Join r/${sub}`}
-            </button>
-          )}
+          {/* Until Reddit approves the app's user actions it cannot
+              subscribe a player, so this opens the community, where
+              Reddit's own Join button does it in one tap. */}
+          <button
+            type="button"
+            className="tf-link-btn whitespace-nowrap"
+            onClick={() => navigateTo(`https://www.reddit.com/r/${sub}/`)}
+          >
+            Visit r/{sub}
+          </button>
         </div>
       )}
     </div>
