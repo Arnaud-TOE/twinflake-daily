@@ -46,10 +46,20 @@ export type PastTry = { attempt: Air[]; feedback: TryFeedback };
 
 export type SubmitMeta = { elapsedMs: number; tryNumber: number };
 
-/** A guided-step hint (tutorial seed): a line of text and a button to pulse. */
+/** A guided-step hint (practice flake): a line of text and what to point at. */
 export type GameHint = {
   text: string;
   highlight: 'dry' | 'humid' | 'grow' | null;
+  /**
+   * A frosted ring (0-based) whose right half touches the left half of the
+   * ring after it: the two touching halves get one outline.
+   */
+  link?: number;
+  /**
+   * A frosted ring (0-based) that holds a wrong air: the cursor goes back to
+   * it, so the next tap on Dry or Humid mends it.
+   */
+  fix?: number;
 };
 
 export type GameProps = {
@@ -75,6 +85,17 @@ export type GameProps = {
   liveCracks?: boolean;
   /** Show the "Try 1/3" counter (hidden in the practice flake). */
   showTries?: boolean;
+  /**
+   * Frosted rings (0-based) in the order the cursor visits them, instead of
+   * left to right (practice flake).
+   */
+  ringOrder?: readonly number[];
+  /**
+   * First-flake coach: until the first try, the status line names the next
+   * idea to use (never an answer), and the cursor visits first the rings that
+   * the ring after the frost gives away.
+   */
+  coach?: boolean;
   /** Full attempt, with null for frosted rings not decided yet. */
   onAttemptChange?: (attempt: Array<Air | null>) => void;
   onTry?: (result: TryResult, tries: PastTry[]) => void;
@@ -110,17 +131,18 @@ const useWidth = (): [RefObject<HTMLDivElement | null>, number] => {
 const describeFeedback = (fb: TryFeedback, tryNumber: number): string => {
   if (fb.twin)
     return `Twin! Grown in ${tryNumber} ${tryNumber === 1 ? 'try' : 'tries'}.`;
-  const parts = fb.bands.map((band, b) =>
-    band.wrong === 0
-      ? `${BAND_NAMES[b]} ✓`
-      : `${BAND_NAMES[b]}: ${band.wrong} wrong`
-  );
+  // Whole words while they fit on two lines; a short code from three bands.
+  const word = fb.bands.length <= 2 ? 'Band ' : '';
+  const parts = fb.bands.map((band, b) => {
+    const name = `${word}${BAND_NAMES[b] ?? '?'}`;
+    return band.wrong === 0 ? `${name} ✓` : `${name}: ${band.wrong} wrong`;
+  });
   if (fb.clearMisreads > 0) {
     parts.push(
       `${fb.clearMisreads} clear ring${fb.clearMisreads === 1 ? '' : 's'} misread`
     );
   }
-  return `Try ${tryNumber}: ${parts.join(' · ')}`;
+  return parts.join(' · ');
 };
 
 /** "Preview · Thursday" -> "Preview · Thu" on narrow boards. */
@@ -162,6 +184,8 @@ export const Game = ({
   intro = '',
   liveCracks = false,
   showTries = true,
+  ringOrder,
+  coach = false,
   onAttemptChange,
   onTry,
   submit,
@@ -184,14 +208,42 @@ export const Game = ({
       ),
     [flake]
   );
+  /**
+   * Frosted rings given away by the clear ring right after them: its left
+   * half is their air. This is public: anyone can read it off the board.
+   */
+  const leaks = useMemo(
+    () =>
+      flake.rings.flatMap((glyph, i) => {
+        const next = flake.rings[i + 1];
+        return glyph === null && next !== null && next !== undefined
+          ? [{ ring: i, air: GLYPH_AIRS[next].prev }]
+          : [];
+      }),
+    [flake]
+  );
 
   const lastInitial = initialTries[initialTries.length - 1];
   const [choices, setChoices] = useState<Array<Air | null>>(() =>
     hidden.map((ring) => lastInitial?.attempt[ring] ?? null)
   );
+  /**
+   * Guided play (practice flake, first-flake coach): the cursor walks the
+   * rings in the order they can be deduced. Indices into `hidden`.
+   */
+  const guided = ringOrder !== undefined || coach;
+  const visitOrder = useMemo(() => {
+    const preferred = (ringOrder ?? leaks.map((leak) => leak.ring))
+      .map((ring) => hidden.indexOf(ring))
+      .filter((k) => k !== -1);
+    const rest = hidden.map((_, k) => k).filter((k) => !preferred.includes(k));
+    return [...preferred, ...rest];
+  }, [ringOrder, leaks, hidden]);
   const [cursor, setCursor] = useState(() => {
-    const first = choices.findIndex((c) => c === null);
-    return first === -1 ? 0 : first;
+    const first = guided
+      ? visitOrder.find((k) => choices[k] === null)
+      : choices.findIndex((c) => c === null);
+    return first === undefined || first === -1 ? 0 : first;
   });
   const [tries, setTries] = useState<PastTry[]>(initialTries);
   const [answer, setAnswer] = useState<Air[] | null>(initialAnswer);
@@ -199,7 +251,12 @@ export const Game = ({
   const [failed, setFailed] = useState(false);
   const [bloom, setBloom] = useState<{ ring: number; at: number } | null>(null);
   /** True after tapping a frosted ring to change it while the flake is complete. */
-  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState(false);
+  // Practice flake: a ring that holds a wrong air takes the cursor back, so
+  // the next tap on Dry or Humid mends it.
+  const fixAt = hint?.fix === undefined ? -1 : hidden.indexOf(hint.fix);
+  const at = fixAt !== -1 ? fixAt : cursor;
+  const editing = picked || fixAt !== -1;
   const [showHelp, setShowHelp] = useState(false);
   const [muted, setMutedState] = useState(isMuted);
   /** Start time of the Twin! celebration. */
@@ -232,10 +289,10 @@ export const Game = ({
     (air: Air) => {
       if (over || busy || hidden.length === 0) return;
       if (firstTapAt.current === null) firstTapAt.current = performance.now();
-      const k = Math.min(cursor, hidden.length - 1);
+      const k = Math.min(at, hidden.length - 1);
       const next = choices.map((c, j) => (j === k ? air : c));
       setChoices(next);
-      setEditing(false);
+      setPicked(false);
       unlockAudio();
       playRing(hidden[k] ?? 0, air === 1);
       try {
@@ -246,15 +303,20 @@ export const Game = ({
       setBloom({ ring: hidden[k] ?? 0, at: performance.now() });
       const after = next.findIndex((c, j) => j > k && c === null);
       const anyEmpty = next.findIndex((c) => c === null);
+      const guidedNext = guided
+        ? visitOrder.find((j) => next[j] === null)
+        : undefined;
       setCursor(
-        after !== -1
-          ? after
-          : anyEmpty !== -1
-            ? anyEmpty
-            : Math.min(k + 1, hidden.length - 1)
+        guidedNext !== undefined
+          ? guidedNext
+          : after !== -1
+            ? after
+            : anyEmpty !== -1
+              ? anyEmpty
+              : Math.min(k + 1, hidden.length - 1)
       );
     },
-    [over, busy, hidden, cursor, choices]
+    [over, busy, hidden, at, choices, guided, visitOrder]
   );
 
   const undo = useCallback(() => {
@@ -291,6 +353,7 @@ export const Game = ({
         { attempt: full_attempt, feedback: result.feedback },
       ];
       setTries(nextTries);
+      setPicked(false);
       if (result.answer) setAnswer(result.answer);
       if (result.feedback.twin) {
         playTwin();
@@ -370,17 +433,21 @@ export const Game = ({
   const showFooter = over && footer !== undefined;
   // While playing: colour key and weather notes. Once over: the result card.
   const showLegend = !showFooter;
-  const noteLines = showFooter ? 0 : hint ? 1 : flake.clues.length;
+  const noteLines = showFooter ? 0 : flake.clues.length;
+  const hintHeight = showFooter || !hint ? 0 : 40 + (noteLines > 0 ? 2 : 0);
   const statusHeight = roomy ? 34 : 18;
   const footerHeight = showFooter ? footerMeasured || (roomy ? 180 : 96) : 48;
   const rows =
-    4 + (showLegend ? 1 : 0) + (noteLines > 0 ? 1 : 0) + (showFooter ? 0 : 1);
+    4 +
+    (showLegend ? 1 : 0) +
+    (noteLines > 0 || hintHeight > 0 ? 1 : 0) +
+    (showFooter ? 0 : 1);
   const content =
     16 +
     26 +
     (showLegend ? 16 : 0) +
     (16 + cell + panelPad * 2 - 1) +
-    (hint ? 40 : 24 * noteLines) +
+    (24 * noteLines + hintHeight) +
     (showFooter ? 0 : statusHeight) +
     footerHeight;
   // Flakes sit side by side. With the top arm vertical, a flake spans about
@@ -423,7 +490,7 @@ export const Game = ({
   const mineCells: Cell[] = glyphsOf(attempt, flake.rings);
   const activeRing =
     !over && hidden.length > 0 && (!full || editing)
-      ? hidden[Math.min(cursor, hidden.length - 1)]
+      ? hidden[Math.min(at, hidden.length - 1)]
       : undefined;
 
   /** The chain: one domino per ring (left = air before, right = own air). */
@@ -468,13 +535,91 @@ export const Game = ({
     ...flake.bands.map((band) => band.to - band.from + 1)
   );
   const fullBandLabels = (narrowestBand + 1) * unit >= 84;
-  const bandLabel = (b: number, count: number | null): string => {
+  /**
+   * Right after Grow, each band shows its own result until a ring changes.
+   * Once the game is over the last result stays: it is the only place the
+   * final try is read back.
+   */
+  const showBandResults =
+    lastTry !== undefined && !changedSinceTry && (over || !editing);
+  /**
+   * A band label counts as you fill: "A · 1/2 humid" is 1 humid ring placed
+   * out of the 2 the band hides. Green when the count is met, red when it
+   * cannot be met any more. It only compares your flake with the count that
+   * is printed anyway, so it gives nothing away.
+   */
+  const bandLabel = (
+    b: number
+  ): { text: string; tone: 'plain' | 'ok' | 'bad' } => {
     const name = BAND_NAMES[b] ?? '?';
-    const value = count === null ? '?' : String(count);
-    return fullBandLabels
-      ? `❄ ${name} · ${value} humid`
-      : `❄ ${name} · ${value}`;
+    const band = flake.bands[b];
+    if (!band) return { text: name, tone: 'plain' };
+    if (showBandResults) {
+      const wrong = lastTry?.feedback.bands[b]?.wrong ?? 0;
+      if (wrong === 0) return { text: `${name} ✓`, tone: 'ok' };
+      return {
+        text: fullBandLabels
+          ? `${name} · ${wrong} wrong`
+          : `${name} · ${wrong} ✗`,
+        tone: 'bad',
+      };
+    }
+    if (band.count === null)
+      return {
+        text: fullBandLabels ? `${name} · ? humid` : `${name} · ?`,
+        tone: 'plain',
+      };
+    let placed = 0;
+    let open = 0;
+    for (let i = band.from; i <= band.to; i += 1) {
+      const air = attempt[i];
+      if (air === 1) placed += 1;
+      else if (air === null || air === undefined) open += 1;
+    }
+    const tone =
+      placed > band.count || placed + open < band.count
+        ? 'bad'
+        : placed === band.count
+          ? 'ok'
+          : 'plain';
+    return {
+      text: fullBandLabels
+        ? `${name} · ${placed}/${band.count} humid`
+        : `${name} · ${placed}/${band.count}`,
+      tone,
+    };
   };
+
+  // First-flake coach: which idea to use next, never which air to pick.
+  const coaching = coach && lastTry === undefined && !over;
+  const leakActive =
+    coaching &&
+    activeRing !== undefined &&
+    leaks.some(
+      (leak) =>
+        leak.ring === activeRing &&
+        (attempt[leak.ring] === null || attempt[leak.ring] === undefined)
+    );
+  const coachLine = !coaching
+    ? ''
+    : leakActive
+      ? 'Start here: touching halves always match. Look at the next ring.'
+      : !full
+        ? flake.clues.length > 0
+          ? 'Next: a band count says how many humid rings it hides. Then the ☁ note.'
+          : 'Next: a band count says how many humid rings that band hides.'
+        : 'All hidden rings are set. Tap Grow to check. You have 3 tries.';
+  /**
+   * Seams to mark with "=": the right half of this frosted ring must match
+   * the left half of the ring after it. A cracked seam shows the crack only.
+   */
+  const links = (
+    hint?.link !== undefined
+      ? [hint.link]
+      : leakActive && activeRing !== undefined
+        ? [activeRing]
+        : []
+  ).filter((i) => !cracks.includes(i));
 
   // ---------- Canvas ----------
   useEffect(() => {
@@ -608,7 +753,7 @@ export const Game = ({
         ].join(' ');
         const titleText =
           ring.glyph === 'rime'
-            ? 'Under frost: choose Humid or Dry'
+            ? 'Hidden under frost: choose Humid or Dry'
             : ring.glyph === 'empty'
               ? 'not grown yet'
               : GLYPH_LABEL[ring.glyph];
@@ -624,7 +769,7 @@ export const Game = ({
               selectable
                 ? () => {
                     setCursor(hidden.indexOf(i));
-                    setEditing(true);
+                    setPicked(true);
                   }
                 : undefined
             }
@@ -638,6 +783,16 @@ export const Game = ({
           </span>
         );
       })}
+      {links.map((i) => (
+        <span
+          key={`link-${i}`}
+          className="tf-link"
+          style={{ left: (i + 1) * unit - gap / 2 }}
+          aria-hidden="true"
+        >
+          =
+        </span>
+      ))}
       {cracks.map((i) => (
         <span
           key={`crack-${i}`}
@@ -653,7 +808,7 @@ export const Game = ({
     ? 'Could not reach the server. Tap Grow again.'
     : lastTry
       ? describeFeedback(lastTry.feedback, tries.length)
-      : intro;
+      : coachLine || intro;
   const finalLine =
     over && !won
       ? 'Out of tries. The frost has thawed: see the real flake.'
@@ -661,10 +816,10 @@ export const Game = ({
   const editTip =
     lastTry && !over && !changedSinceTry && !editing
       ? cracks.length > 0
-        ? '. Mend the red crack.'
-        : '. Tap a frosted ring to change it.'
+        ? '. Red line: those two halves must match.'
+        : '. Tap a hidden ring to change it.'
       : '';
-  const notes = hint ? [] : flake.clues.map((clue) => clueText(clue));
+  const notes = flake.clues.map((clue) => clueText(clue));
   const pulse = (which: GameHint['highlight']): string =>
     hint?.highlight === which ? ' tf-pulse' : '';
   const growLabel = busy
@@ -767,20 +922,23 @@ export const Game = ({
       >
         <div className="relative" style={{ width: unit * n - gap, height: 16 }}>
           {!answer &&
-            flake.bands.map((band, b) => (
-              <span
-                key={b}
-                className="tf-band-label absolute text-center whitespace-nowrap"
-                style={{
-                  // A label may spill half a cell into the clear ring beside its band.
-                  left: band.from * unit - unit / 2,
-                  width: (band.to - band.from + 2) * unit - gap,
-                  lineHeight: '16px',
-                }}
-              >
-                {bandLabel(b, band.count)}
-              </span>
-            ))}
+            flake.bands.map((band, b) => {
+              const label = bandLabel(b);
+              return (
+                <span
+                  key={b}
+                  className={`tf-band-label tf-band-${label.tone} absolute text-center whitespace-nowrap`}
+                  style={{
+                    // A label may spill half a cell into the clear ring beside its band.
+                    left: band.from * unit - unit / 2,
+                    width: (band.to - band.from + 2) * unit - gap,
+                    lineHeight: '16px',
+                  }}
+                >
+                  {label.text}
+                </span>
+              );
+            })}
         </div>
         {chainRow}
       </div>
@@ -791,16 +949,13 @@ export const Game = ({
           style={{ gap: 2 }}
           aria-label="Weather log"
         >
-          {hint ? (
-            <div className="tf-note tf-note-hint">{hint.text}</div>
-          ) : (
-            notes.map((line, i) => (
-              <div key={i} className="tf-note">
-                <span aria-hidden="true">☁</span>
-                <span className="truncate">{line}</span>
-              </div>
-            ))
-          )}
+          {notes.map((line, i) => (
+            <div key={i} className="tf-note">
+              <span aria-hidden="true">☁</span>
+              <span className="truncate">{line}</span>
+            </div>
+          ))}
+          {hint && <div className="tf-note tf-note-hint">{hint.text}</div>}
         </div>
       )}
 

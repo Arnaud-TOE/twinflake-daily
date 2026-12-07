@@ -427,6 +427,76 @@ body {
   font-weight: 650;
   font-size: 12px;
   letter-spacing: 0.01em;
+  transition: color 160ms ease-out;
+}
+
+/* The count is met (or the band was right at the last Grow). */
+.tf-band-ok {
+  color: #8fe6b4;
+}
+
+/* The count cannot be met (or the band had wrong rings at the last Grow). */
+.tf-band-bad {
+  color: #ff9d9d;
+}
+
+/*
+ * Two touching halves that must match (the right half of a frosted ring and
+ * the left half of the ring after it): an "=" sits on their seam, where a
+ * red crack would show if they did not match.
+ */
+.tf-link {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #0b1222;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  box-shadow:
+    0 0 0 2px rgba(11, 18, 34, 0.55),
+    0 0 12px rgba(255, 255, 255, 0.85);
+  z-index: 3;
+  pointer-events: none;
+  animation: tf-link-beat 1.1s ease-in-out infinite;
+}
+
+@keyframes tf-link-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.22);
+  }
+}
+
+/* The three rules, on the card that ends the practice flake. */
+.tf-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  list-style: decimal;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--tf-text-strong);
+}
+
+/* What Grow does, under the three rules. */
+.tf-rules-more {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 16px;
+  color: var(--tf-muted);
 }
 
 /* Colour key under the flakes. */
@@ -609,6 +679,7 @@ body {
   .tf-pulse,
   .tf-breathe,
   .tf-domino-pop,
+  .tf-link,
   .tf-crack,
   .tf-twin-mark {
     animation: none;

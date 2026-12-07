@@ -13,7 +13,9 @@ import { ResultFooter } from './game/ResultFooter.tsx';
 import { setCrowd } from './game/crowd.ts';
 import { SeedTutorial } from './game/SeedTutorial.tsx';
 
-const SEED_KEY = 'tf:seed:v1';
+// v2: the practice flake now teaches three ideas, so players who only saw
+// the one-tap version get it once more.
+const SEED_KEY = 'tf:seed:v2';
 
 const readSeedDone = (): boolean => {
   try {
@@ -28,6 +30,25 @@ const writeSeedDone = (): void => {
     window.localStorage.setItem(SEED_KEY, '1');
   } catch {
     // Storage can be unavailable; the seed simply shows again next time.
+  }
+};
+
+/** Set once the player has grown a twin: from then on the coach stays quiet. */
+const COACH_KEY = 'tf:twin:v1';
+
+const readTwinGrown = (): boolean => {
+  try {
+    return window.localStorage.getItem(COACH_KEY) === '1';
+  } catch {
+    return true;
+  }
+};
+
+const writeTwinGrown = (): void => {
+  try {
+    window.localStorage.setItem(COACH_KEY, '1');
+  } catch {
+    // Storage can be unavailable; the coach simply shows again next time.
   }
 };
 
@@ -98,8 +119,8 @@ const WhyPanel = ({ why, onClose }: { why: string[]; onClose: () => void }) => (
       ))}
     </ol>
     <p className="opacity-70">
-      Clear rings show their own air; the ring after the frost gives the hidden
-      one away.
+      Touching halves always match: the ring after the frost shows the last
+      hidden ring.
     </p>
   </div>
 );
@@ -109,8 +130,8 @@ const introLine = (stats: DayStats): string => {
   const twins = stats.twins.reduce((a, b) => a + b, 0);
   // Says the goal first: a judge's first question is "what am I doing?".
   return twins === 0
-    ? 'Make YOURS a twin of TODAY: pick Humid or Dry for each frosted ring.'
-    : `Make YOURS a twin of TODAY: pick Humid or Dry for each frosted ring. ${twins} already did.`;
+    ? 'Make YOURS a twin of TODAY: pick Humid or Dry for each hidden ring.'
+    : `Make YOURS a twin of TODAY: pick Humid or Dry for each hidden ring. ${twins} already did.`;
 };
 
 /** Best-effort: wake the server (it sleeps when idle) before the player taps Grow. */
@@ -130,6 +151,8 @@ export const App = () => {
   const [today, setToday] = useState<TodayResponse | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [seedDone, setSeedDone] = useState(readSeedDone);
+  // Fixed for the visit: the coach must not vanish in the middle of a flake.
+  const [coach] = useState(() => !readTwinGrown());
   const [me, setMe] = useState<MyDay | null>(null);
   const [stats, setStats] = useState<DayStats | null>(null);
   const [showWhy, setShowWhy] = useState(false);
@@ -191,6 +214,7 @@ export const App = () => {
       reportMetric('try_rtt', performance.now() - t0);
       setMe(res.me);
       setStats(res.stats);
+      if (res.feedback.twin) writeTwinGrown();
       return { feedback: res.feedback, answer: res.me.answer };
     },
     []
@@ -248,6 +272,7 @@ export const App = () => {
       initialTries={me.tries}
       initialAnswer={me.answer}
       intro={introLine(stats)}
+      coach={coach && fresh}
       submit={submit}
       onAttemptChange={onAttemptChange}
       footer={

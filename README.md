@@ -5,8 +5,8 @@ Every day at 00:00 UTC a new snowflake falls. Its shape records the air it grew
 in, but some rings are hidden under frost. Read the clear rings, work out the
 hidden ones, and grow today's twin in three tries.
 
-- Community and demo: [r/Twinflake](https://www.reddit.com/r/Twinflake/) — the
-  demo post is **Twinflake #2 · Wednesday**.
+- Demo post: [Twinflake #2 · Wednesday](https://www.reddit.com/r/Twinflake/comments/1yajdrt/twinflake_2_wednesday/)
+- Community: [r/Twinflake](https://www.reddit.com/r/Twinflake/)
 - App: [developers.reddit.com/apps/twinflake-daily](https://developers.reddit.com/apps/twinflake-daily)
 
 Built with [Devvit Web](https://developers.reddit.com/) for Reddit's
@@ -30,18 +30,25 @@ A snowflake grows ring by ring, from the centre outwards. Each ring grew in
   | Cap    | humid       | dry       |
   | Plate  | dry         | dry       |
 
-- Clear rings are filled in for you. You decide only the **frosted** rings:
-  tap **Dry** or **Humid**.
-- A frost band tells how many humid rings it hides (`❄ A · 2 humid`).
-- **The trick:** the first clear ring after a frost band gives away the last
-  frosted ring, because its left half is that ring's air.
-- On harder days, ☁ weather notes add one fact about the whole flake, for
-  example "Longest dry spell: 4 rings in a row".
-- Tap **Grow ❄**. You learn how many rings are wrong in each band, never which
-  ones, and a join that cannot be right cracks in red. Three tries.
+- Clear rings are filled in for you. You decide only the **hidden** rings (the
+  ones under frost): tap **Dry** or **Humid**.
+- **Idea 1, touching halves always match:** the first clear ring after a frost
+  band gives away the last hidden ring, because its left half is that ring's
+  air.
+- **Idea 2, the band count:** a frost band says how many humid rings it hides,
+  and counts as you fill. `A · 1/2 humid` means band A hides 2 humid rings and
+  you have placed 1. The label turns green when the count is met and red when
+  it cannot be met any more.
+- **Idea 3, the weather notes:** on harder days, ☁ notes add one fact about the
+  whole flake, for example "Most dry rings in a row: 4".
+- Tap **Grow ❄**. Each band shows how many of its rings are wrong, never which
+  ones, and a red line marks two halves that cannot touch. Three tries.
 
 The **?** button shows the same rules. On a first visit, a 30-second practice
-flake teaches the trick before the real puzzle.
+flake teaches the three ideas, one guided tap each. Then, until a player's
+first twin, a coach line on the daily flake names the next idea to use (never
+an answer) and the cursor starts on a ring the first idea gives away. Nothing
+is checked for you before Grow except the band counts that are printed anyway.
 
 ## Daily content
 

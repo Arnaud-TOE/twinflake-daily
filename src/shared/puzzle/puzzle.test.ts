@@ -29,6 +29,12 @@ import {
   publicOf,
   solutions,
 } from './rules.ts';
+import {
+  SEED,
+  SEED_COUNT_RING,
+  SEED_LEAK_RING,
+  SEED_NOTE_RING,
+} from './seed.ts';
 import { solve } from './solver.ts';
 import type { FlakeSpec } from './types.ts';
 import { validateFlake } from './validate.ts';
@@ -126,11 +132,11 @@ describe('rules', () => {
     assert.equal(evalClue('longestDry', mask, 8), 2);
     assert.equal(
       clueText({ kind: 'humidSpells', value: 2 }),
-      'Humid air came in 2 separate spells'
+      'Humid rings form 2 separate groups'
     );
     assert.equal(
       clueText({ kind: 'longestDry', value: 1 }),
-      'Longest dry spell: 1 ring in a row'
+      'Most dry rings in a row: 1'
     );
     assert.equal(
       clueText({ kind: 'humidTotal', value: 1 }),
@@ -176,6 +182,29 @@ describe('solver', () => {
     assert.deepEqual(validateFlake(spec, 2).failures, [
       'V3: band 0 count is not needed',
     ]);
+  });
+});
+
+describe('practice flake', () => {
+  it('has one answer, and each hidden ring is settled by its own idea', () => {
+    const flake = publicOf(SEED);
+    assert.deepEqual(solutions(constraintsOf(flake)), [toMask(SEED.seq)]);
+    // The ring after the frost starts dry, so the last hidden ring is dry.
+    const after = flake.rings[SEED_LEAK_RING + 1];
+    assert.ok(after);
+    assert.equal(GLYPH_AIRS[after].prev, SEED.seq[SEED_LEAK_RING]);
+    // Without the note, the band count leaves two candidates.
+    const noNote = publicOf({ ...SEED, clues: [] });
+    assert.equal(solutions(constraintsOf(noNote)).length, 2);
+    // The note rules out the other one: a dry ring there makes 3 in a row.
+    const other = SEED.seq.map((air, i): Air =>
+      i === SEED_NOTE_RING ? 0 : i === SEED_COUNT_RING ? 1 : air
+    );
+    assert.equal(evalClue('longestDry', toMask(other), SEED.n), 3);
+    // The count then leaves the last ring dry.
+    assert.equal(SEED.seq[SEED_NOTE_RING], 1);
+    assert.equal(SEED.seq[SEED_COUNT_RING], 0);
+    assert.equal(flake.bands[0]?.count, 1);
   });
 });
 

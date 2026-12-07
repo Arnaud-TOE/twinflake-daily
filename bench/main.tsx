@@ -41,6 +41,7 @@ const Bench = () => {
   const [height, setHeight] = useState(512);
   const [tutorial, setTutorial] = useState(false);
   const [debug, setDebug] = useState(false);
+  const [coach, setCoach] = useState(false);
   const [pastTries, setPastTries] = useState<PastTry[]>([]);
   const day = useMemo(() => generateDay(date), [date]);
   const flake = useMemo(() => publicOf(day.spec), [day]);
@@ -112,6 +113,14 @@ const Bench = () => {
           />{' '}
           tutorial
         </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={coach}
+            onChange={(e) => setCoach(e.target.checked)}
+          />{' '}
+          coach
+        </label>
       </div>
       <div style={{ width, outline: '1px dashed rgba(127,127,127,0.5)' }}>
         {tutorial ? (
@@ -122,12 +131,13 @@ const Bench = () => {
           />
         ) : (
           <Game
-            key={`${date}:${height}`}
+            key={`${date}:${height}:${coach}`}
+            coach={coach}
             flake={flake}
             title={`Twinflake #${number}`}
             subtitle={DAY_NAMES[day.weekday] ?? ''}
             height={height}
-            intro="Make YOURS a twin of TODAY: pick Humid or Dry for each frosted ring. 10 already did."
+            intro="Make YOURS a twin of TODAY: pick Humid or Dry for each hidden ring. 10 already did."
             submit={submit}
             onTry={(_, tries) => setPastTries(tries)}
             footer={

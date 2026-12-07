@@ -38,12 +38,12 @@ export const clueText = (clue: Clue): string => {
       return `${v} humid ring${v === 1 ? '' : 's'} in the whole flake`;
     case 'humidSpells':
       return v === 1
-        ? 'Humid air came in 1 single spell'
-        : `Humid air came in ${v} separate spells`;
+        ? 'Humid rings form 1 single group'
+        : `Humid rings form ${v} separate groups`;
     case 'longestHumid':
-      return `Longest humid spell: ${v} ring${v === 1 ? '' : 's'} in a row`;
+      return `Most humid rings in a row: ${v}`;
     case 'longestDry':
-      return `Longest dry spell: ${v} ring${v === 1 ? '' : 's'} in a row`;
+      return `Most dry rings in a row: ${v}`;
   }
 };
 
