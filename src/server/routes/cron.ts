@@ -1,10 +1,14 @@
 import { Hono } from 'hono';
 
-import { addDays } from '../../shared/puzzle/generate.ts';
 import { todayUtc } from '../../shared/puzzle/calendar.ts';
 import { snowfallText } from '../../shared/snowfall.ts';
 import { ensureDailyPost, refreshThread } from '../core/post.ts';
-import { officialPostId, readStats, takeThreadDirty } from '../core/store.ts';
+import {
+  dirtyThreadDates,
+  officialPostId,
+  readStats,
+  takeThreadDirty,
+} from '../core/store.ts';
 
 const isPostId = (id: string): id is `t3_${string}` => id.startsWith('t3_');
 
@@ -39,16 +43,33 @@ const catchUpDailyPost = async (today: string): Promise<void> => {
   }
 };
 
+/** Pinned comments rewritten per run: keeps the job short on a busy day. */
+const MAX_REFRESH_PER_RUN = 6;
+
 /**
- * Every 10 minutes: make sure today's flake is posted; then, if players
- * finished or answered since the last run, rewrite that day's pinned comment
- * with the community's numbers.
+ * The days whose pinned comment changed, newest first. Any day can be played
+ * from its own post (the demo post, an older flake), not only today's.
+ */
+const daysToRefresh = async (today: string): Promise<string[]> => {
+  try {
+    const dirty = await dirtyThreadDates();
+    return dirty.sort().reverse().slice(0, MAX_REFRESH_PER_RUN);
+  } catch (err) {
+    console.error('Could not list the days to refresh', err);
+    return [today];
+  }
+};
+
+/**
+ * Every 10 minutes: make sure today's flake is posted; then, for each day
+ * where players finished or answered since the last run, rewrite that day's
+ * pinned comment with the community's numbers.
  */
 cron.post('/snowfall', async (c) => {
   const today = todayUtc();
   await catchUpDailyPost(today);
   const refreshed: string[] = [];
-  for (const date of [today, addDays(today, -1)]) {
+  for (const date of await daysToRefresh(today)) {
     try {
       if (!(await takeThreadDirty(date))) continue;
       const postId = await officialPostId(date);

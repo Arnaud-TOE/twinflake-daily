@@ -204,6 +204,10 @@ export const markThreadDirty = async (date: string): Promise<void> => {
 export const takeThreadDirty = async (date: string): Promise<boolean> =>
   (await redis.hDel(KEYS.threadDirty, [date])) > 0;
 
+/** Every day whose pinned comment is waiting for a refresh. */
+export const dirtyThreadDates = async (): Promise<string[]> =>
+  redis.hKeys(KEYS.threadDirty);
+
 /** The clue this player said cracked the day's flake, if they answered. */
 export const myCrack = async (
   date: string,
