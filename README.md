@@ -3,16 +3,62 @@
 **A daily snowflake deduction puzzle, played inline in the Reddit feed.**
 Every day at 00:00 UTC a new snowflake falls. Its shape records the air it grew
 in, but some rings are hidden under frost. Read the clear rings, work out the
-hidden ones, and grow today's twin in three tries.
+hidden ones, and grow today's twin in three tries. One provable answer, two
+minutes.
 
-- Demo post: [Twinflake #2 · Wednesday](https://www.reddit.com/r/Twinflake/comments/1yajdrt/twinflake_2_wednesday/)
-- Community: [r/Twinflake](https://www.reddit.com/r/Twinflake/)
-- App: [developers.reddit.com/apps/twinflake-daily](https://developers.reddit.com/apps/twinflake-daily)
+**Play:** [Twinflake #2 · Wednesday](https://www.reddit.com/r/Twinflake/comments/1yajdrt/twinflake_2_wednesday/) ·
+**Community:** [r/Twinflake](https://www.reddit.com/r/Twinflake/) ·
+**App:** [twinflake-daily](https://developers.reddit.com/apps/twinflake-daily)
 
 Built with [Devvit Web](https://developers.reddit.com/) for Reddit's
-_Game of the Day_ hackathon. It plays inline from 320 px wide.
+_Game of the Day_ hackathon (December 2026).
 
----
+![Twinflake playing inline in a Reddit post: today's flake and yours, side by side](media/feed.jpg)
+
+## The idea in one paragraph
+
+A snowflake grows ring by ring, and each ring grew in humid or dry air.
+Twinflake draws every ring as a two-tone domino: the left half is the air of
+the ring before, the right half is its own. Touching halves therefore always
+match, so the first clear ring after a frost band gives the last hidden ring
+away. A band label says how many humid rings the band hides, and on harder
+days a ☁ note adds one fact about the whole flake. These three ideas solve
+every daily flake without a guess, because the generator throws away any flake
+they do not solve.
+
+## For judges
+
+| Criterion         | What to look at                                                                                                                                                                                                                                                                  | Where it lives                                                                                           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Delightful UX** | Open today's post in r/Twinflake. A 30-second practice teaches the three ideas, one guided tap each. On the daily flake, band labels count as you fill, and a wrong Grow says how many rings are off in each band, never which ones.                                             | `src/client/game/SeedTutorial.tsx`, `Game.tsx`, `ResultFooter.tsx`                                       |
+| **Polish**        | Crystals drawn in code and lit like Nakaya's snow photographs, a night sky with slow snowfall, a short "Twin!" celebration, glass-bell sounds with a mute switch, haptics, keyboard play and reduced motion. The whole game fits a post 320 px wide.                             | `src/client/render/flake.ts`, `src/client/audio/sound.ts`, `src/client/index.css`                        |
+| **Reddit-y**      | It plays inline in the feed. Every daily post has a pinned "Today's snowfall" comment that the app refreshes every 10 minutes. **Share result** replies there with a spoiler-free grid. Everyone who finished drifts behind the game as a crystal. Streaks can be worn as flair. | `src/server/routes/cron.ts`, `src/server/routes/api.ts`, `src/shared/snowfall.ts`, `src/shared/share.ts` |
+| **Daily Content** | One flake a day at 00:00 UTC from the scheduler, with a catch-up job if midnight is missed. Difficulty follows the week. Every flake is proven to have exactly one answer before it is posted.                                                                                   | `src/shared/puzzle/generate.ts`, `solver.ts`, `validate.ts`; `npm run content 2026-12-01 365`            |
+
+## What you get
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="media/domino.jpg" alt="The legend and the domino strip, with two touching halves outlined" /><br />
+      <sub>Every ring is a two-tone domino, so touching halves always match.</sub>
+    </td>
+    <td width="50%">
+      <img src="media/practice.jpg" alt="Three steps of the practice flake" /><br />
+      <sub>A 30-second practice teaches the three ideas, one guided tap each.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="media/wrong.jpg" alt="After a wrong Grow: band A shows 2 wrong in red, band B a green tick" /><br />
+      <sub>A wrong try says how many rings are off in each band, never which ones.</sub>
+    </td>
+    <td>
+      <img src="media/twin.jpg" alt="The result card after a twin in one try" /><br />
+      <sub>The result card: your streak, "What cracked it?", a spoiler-free share and a step-by-step "Why?".</sub>
+    </td>
+  </tr>
+</table>
 
 ## How to play
 
@@ -55,13 +101,25 @@ is checked for you before Grow except the band counts that are printed anyway.
 - One new puzzle every day at 00:00 UTC, posted by the app's scheduler.
   Everyone plays the same flake. If the midnight job is ever missed, a
   10-minute job notices and creates the day's post.
-- Difficulty follows the week: Monday is gentle (one band, no notes), each day
-  adds rings, bands and notes, Saturday is the hardest (up to 14 rings and
-  three bands) and Sunday is relaxed.
+- Difficulty follows the week: Monday is gentle, each day adds rings, bands
+  and notes, Saturday is the hardest and Sunday is relaxed.
+
+  | Day       | Rings | Frost bands              | ☁ notes |
+  | --------- | ----- | ------------------------ | ------- |
+  | Monday    | 8–9   | 1                        | none    |
+  | Tuesday   | 9–10  | 1–2                      | 0–1     |
+  | Wednesday | 10–11 | 2                        | 1       |
+  | Thursday  | 10–12 | 2                        | 1       |
+  | Friday    | 11–13 | 2, one without a count   | 2       |
+  | Saturday  | 12–14 | 2–3, one without a count | 2       |
+  | Sunday    | 9–12  | 2                        | 0–1     |
+
 - Each puzzle is checked before it is posted: a solver proves that it has
   **exactly one answer** and that it can be reached by reasoning, step by step,
   without guessing.
 - After you finish, **Why?** shows the reasoning, one plain sentence per step.
+
+![A new flake every day, harder through the week](media/week.jpg)
 
 ## Made for the thread
 
@@ -100,12 +158,27 @@ is checked for you before Grow except the band counts that are printed anyway.
 - Keyboard play on desktop (`H`, `D`, `Backspace`, `Enter`), reduced-motion
   support, and a text label for every ring.
 
-## Before Reddit reviews the app
+## What we measured
 
-Twinflake is not published, so Reddit does not yet let it act as the player:
+| What                                                 | Result                                  | How to check                              |
+| ---------------------------------------------------- | --------------------------------------- | ----------------------------------------- |
+| Flakes for the next 365 days with exactly one answer | 365 of 365                              | `npm run content 2026-12-01 365`          |
+| Flakes that need a guess                             | 0 of 365                                | same command: every line shows `splits=0` |
+| Unit tests on the puzzle core and shared logic       | 43 passing                              | `npm run test:unit`                       |
+| Server time for one Grow                             | 26 to 49 ms over 10 real tries on Dec 7 | `npx devvit logs <subreddit>`             |
+| Smallest post width the game fits                    | 320 px                                  | `npm run bench`, then the `320px` button  |
 
-- shared results are posted by the app account and end with "grown by u/name";
-- the result card opens r/Twinflake instead of subscribing you.
+Player testing is small: one cold tester lost on an earlier version, the
+practice was rebuilt around what he had missed, and five players then replayed
+the final version, answered "What cracked it?" and shared a result.
+
+## Limits
+
+- English only for now.
+- Tested by a handful of players, not hundreds.
+- Twinflake is not published, so Reddit does not yet let it act as the player:
+  shared results are posted by the app account and end with "grown by u/name",
+  and the result card opens r/Twinflake instead of subscribing you.
 
 ## For moderators
 
@@ -128,16 +201,17 @@ npm run dev          # playtest on your test subreddit
 npm run deploy       # checks, then uploads a new version
 ```
 
-- `src/shared/puzzle/`: the puzzle core (rules, tiered solver, validator,
-  generator, explanations), shared by client and server and covered by
-  `node:test` unit tests.
-- `src/server/`: Hono routes on Devvit: the daily post scheduler, the pinned
-  snowfall comment, results, ranks, streaks, sharing and flair, stored in
-  Redis.
-- `src/client/`: React UI, canvas renderer, Web Audio sounds.
-- `bench/`: a local page to play any date at phone and desktop sizes, and
-  `brand.html`, which draws the community banner and icon with the game's
-  renderer.
+### Repository map
+
+| Path                 | What is in it                                                                                                    |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/shared/puzzle/` | The puzzle core: rules, tiered solver, validator, seeded generator and explanations, with `node:test` unit tests |
+| `src/shared/`        | Share text, the snowfall comment, streaks and "What cracked it?", shared by client and server                    |
+| `src/server/`        | Hono routes on Devvit: the daily post scheduler, the pinned comment, results, ranks, sharing and flair, in Redis |
+| `src/client/`        | React UI, the canvas crystal renderer and Web Audio sounds                                                       |
+| `bench/`             | A local page to play any date at phone and desktop sizes; `brand.html` draws the community banner and icon       |
+| `scripts/`           | The content report and the Devvit upload patch                                                                   |
+| `media/`             | The images in this README                                                                                        |
 
 ### Upload fix for slow connections
 
