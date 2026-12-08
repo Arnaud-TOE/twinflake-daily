@@ -14,7 +14,7 @@ minutes.
 Built with [Devvit Web](https://developers.reddit.com/) for Reddit's
 _Game of the Day_ hackathon (December 2026).
 
-![Twinflake playing inline in a Reddit post: today's flake and yours, side by side](media/feed.jpg)
+![Twinflake playing inline in a Reddit post: today's flake and yours, side by side](https://raw.githubusercontent.com/Arnaud-TOE/twinflake-daily/main/media/feed.jpg)
 
 ## The idea in one paragraph
 
@@ -38,28 +38,11 @@ they do not solve.
 
 ## What you get
 
-<table>
-  <tr>
-    <td width="50%">
-      <img src="media/domino.jpg" alt="The legend and the domino strip, with two touching halves outlined" /><br />
-      <sub>Every ring is a two-tone domino, so touching halves always match.</sub>
-    </td>
-    <td width="50%">
-      <img src="media/practice.jpg" alt="Three steps of the practice flake" /><br />
-      <sub>A 30-second practice teaches the three ideas, one guided tap each.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td>
-      <img src="media/wrong.jpg" alt="After a wrong Grow: band A shows 2 wrong in red, band B a green tick" /><br />
-      <sub>A wrong try says how many rings are off in each band, never which ones.</sub>
-    </td>
-    <td>
-      <img src="media/twin.jpg" alt="The result card after a twin in one try" /><br />
-      <sub>The result card: your streak, "What cracked it?", a spoiler-free share and a step-by-step "Why?".</sub>
-    </td>
-  </tr>
-</table>
+| ![The legend and the domino strip, with two touching halves outlined](https://raw.githubusercontent.com/Arnaud-TOE/twinflake-daily/main/media/domino.jpg)  |  ![Three steps of the practice flake](https://raw.githubusercontent.com/Arnaud-TOE/twinflake-daily/main/media/practice.jpg)  |
+| :--------------------------------------------------------------------------------------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------------------------------------: |
+|                                             Every ring is a two-tone domino, so touching halves always match.                                              |                              A 30-second practice teaches the three ideas, one guided tap each.                              |
+| ![After a wrong Grow: band A shows 2 wrong in red, band B a green tick](https://raw.githubusercontent.com/Arnaud-TOE/twinflake-daily/main/media/wrong.jpg) | ![The result card after a twin in one try](https://raw.githubusercontent.com/Arnaud-TOE/twinflake-daily/main/media/twin.jpg) |
+|                                          A wrong try says how many rings are off in each band, never which ones.                                           |              The result card: your streak, "What cracked it?", a spoiler-free share and a step-by-step "Why?".               |
 
 ## How to play
 
@@ -120,7 +103,7 @@ is checked for you before Grow except the band counts that are printed anyway.
   without guessing.
 - After you finish, **Why?** shows the reasoning, one plain sentence per step.
 
-![A new flake every day, harder through the week](media/week.jpg)
+![A new flake every day, harder through the week](https://raw.githubusercontent.com/Arnaud-TOE/twinflake-daily/main/media/week.jpg)
 
 ## Made for the thread
 
