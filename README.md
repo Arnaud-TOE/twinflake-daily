@@ -8,7 +8,8 @@ minutes.
 
 **Play:** [Twinflake #2 · Wednesday](https://www.reddit.com/r/Twinflake/comments/1yajdrt/twinflake_2_wednesday/) ·
 **Community:** [r/Twinflake](https://www.reddit.com/r/Twinflake/) ·
-**App:** [twinflake-daily](https://developers.reddit.com/apps/twinflake-daily)
+**App:** [twinflake-daily](https://developers.reddit.com/apps/twinflake-daily) ·
+**Video (57 s):** [YouTube](https://youtu.be/EPTaVD7o5NU)
 
 Built with [Devvit Web](https://developers.reddit.com/) for Reddit's
 _Game of the Day_ hackathon (December 2026).
